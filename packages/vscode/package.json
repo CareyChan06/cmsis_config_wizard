@@ -1,0 +1,61 @@
+{
+  "name": "cmsis-config-wizard",
+  "displayName": "CMSIS Configuration Wizard",
+  "description": "Read and edit Keil/CMSIS Configuration Wizard annotations without touching the source by hand.",
+  "version": "0.1.0",
+  "publisher": "carey",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Formatters"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:c",
+    "onLanguage:cpp"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "cmsisWizard.open",
+        "title": "Configuration Wizard: 打开当前文件的向导",
+        "icon": "$(edit)"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "cmsisWizard.open",
+          "group": "modification@10",
+          "when": "editorLangId == c || editorLangId == cpp"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "cmsisWizard.open",
+          "group": "navigation@10",
+          "when": "editorLangId == c || editorLangId == cpp"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc -p tsconfig.json",
+    "watch": "node build.mjs --watch",
+    "test": "node build.mjs && node --test"
+  },
+  "dependencies": {
+    "@cmsis-wizard/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.9.2"
+  }
+}

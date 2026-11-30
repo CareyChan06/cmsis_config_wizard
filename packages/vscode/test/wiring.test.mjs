@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import test from "node:test";
+
+const require = createRequire(import.meta.url);
+const Module = require("node:module");
+
+const MARKER = "// <<< Use Configuration Wizard in Context Menu >>>";
+const END = "// <<< end of configuration section >>>";
+const SOURCE = [MARKER, "// <q>Flag", "#define FLAG 1", "// <o>Stack <0-1024>", "#define STACK     0x0400U", END].join("\n");
+
+class Range {
+  constructor(line, start, endLine, end) {
+    this.line = line;
+    this.start = start;
+    this.endLine = endLine;
+    this.end = end;
+  }
+}
+
+class WorkspaceEdit {
+  constructor() {
+    this.replacements = [];
+  }
+  replace(uri, range, text) {
+    this.replacements.push({ range, text });
+  }
+}
+
+/** Run the built extension against a stand-in for the VS Code host. */
+function withHost({ confirmAnswer = "应用", confirmCalls = [], source = SOURCE } = {}) {
+  const calls = { applied: [], status: [], info: [], error: [], saved: 0, html: "", messageHandler: null };
+  const document = {
+    uri: { toString: () => "file:///tmp/wired.h" },
+    fileName: "/tmp/wired.h",
+    getText: () => source,
+    save: async () => {
+      calls.saved++;
+      return true;
+    },
+  };
+
+  const vscode = {
+    ViewColumn: { Active: -1 },
+    Range,
+    WorkspaceEdit,
+    Disposable: class {
+      dispose() {}
+    },
+    commands: {
+      registerCommand: (name, fn) => {
+        calls.commandName = name;
+        calls.command = fn;
+        return { dispose() {} };
+      },
+    },
+    window: {
+      activeTextEditor: { document },
+      createWebviewPanel: () => ({
+        webview: {
+          set html(value) {
+            calls.html = value;
+          },
+          get html() {
+            return calls.html;
+          },
+          onDidReceiveMessage: (handler) => {
+            calls.messageHandler = handler;
+            return { dispose() {} };
+          },
+          postMessage: () => true,
+        },
+        reveal() {},
+        onDidDispose: () => ({ dispose() {} }),
+        dispose() {},
+      }),
+      showWarningMessage: async (message, options, ...choices) => {
+        confirmCalls.push({ message, options, choices });
+        return confirmAnswer;
+      },
+      showInformationMessage: async (message) => calls.info.push(message),
+      showErrorMessage: async (message) => calls.error.push(message),
+      setStatusBarMessage: (message) => {
+        calls.status.push(message);
+        return { dispose() {} };
+      },
+    },
+    workspace: {
+      openTextDocument: async () => document,
+      applyEdit: async (edit) => {
+        calls.applied.push(edit);
+        return true;
+      },
+      onDidChangeTextDocument: () => ({ dispose() {} }),
+    },
+  };
+
+  const original = Module._load;
+  Module._load = (request, parent, isMain) => (request === "vscode" ? vscode : original(request, parent, isMain));
+  delete require.cache[require.resolve("../dist/extension.js")];
+  const extension = require("../dist/extension.js");
+  extension.activate({ subscriptions: [], extensionUri: null, extensionPath: "/tmp" });
+  Module._load = original;
+  return { calls, document };
+}
+
+test("the command renders the wizard for the active editor", async () => {
+  const { calls } = withHost();
+  assert.equal(calls.commandName, "cmsisWizard.open");
+  await calls.command();
+  assert.match(calls.html, /data-id="1:FLAG"/);
+  assert.match(calls.html, /data-id="3:STACK"/);
+  assert.match(calls.html, /id="apply"/);
+});
+
+test("applying a change rewrites the value span through a workspace edit", async () => {
+  const confirmCalls = [];
+  const { calls } = withHost({ confirmCalls });
+  await calls.command();
+  await calls.messageHandler({ command: "apply", changes: [{ id: "3:STACK", value: 512 }] });
+
+  assert.equal(confirmCalls.length, 1, "the user is asked before the file changes");
+  assert.match(confirmCalls[0].message, /STACK:.*#define STACK     0x0400U\s+→\s+#define STACK     0x0200U/);
+
+  const edit = calls.applied[0];
+  assert.equal(edit.replacements.length, 1);
+  const replacement = edit.replacements[0];
+  const lines = SOURCE.split("\n");
+  assert.equal(replacement.range.line, 4);
+  assert.equal(replacement.range.endLine, 4);
+  assert.equal(lines[4].slice(replacement.range.start, replacement.range.end), "0x0400U");
+  assert.equal(replacement.text, "0x0200U");
+  assert.equal(calls.saved, 1);
+  assert.match(calls.status[0] ?? "", /已写回 1 处/);
+});
+
+test("a value outside the declared range never reaches the file", async () => {
+  const { calls } = withHost();
+  await calls.command();
+  await calls.messageHandler({ command: "apply", changes: [{ id: "3:STACK", value: 9999 }] });
+  assert.equal(calls.applied.length, 0);
+  assert.equal(calls.saved, 0);
+  assert.match(calls.error[0] ?? "", /outside the range 0\.\.1024/);
+});
+
+test("cancelling the confirmation leaves the file alone", async () => {
+  const { calls } = withHost({ confirmAnswer: null });
+  await calls.command();
+  await calls.messageHandler({ command: "apply", changes: [{ id: "1:FLAG", value: false }] });
+  assert.equal(calls.applied.length, 0);
+  assert.equal(calls.saved, 0);
+});
+
+test("a file without a wizard region says so instead of opening a panel", async () => {
+  const { calls } = withHost({ source: "#define A 1\n" });
+  await calls.command();
+  assert.equal(calls.html, "", "no webview content was produced");
+  assert.match(calls.info[0] ?? "", /没有 Configuration Wizard 区域/);
+});
