@@ -217,7 +217,7 @@ const SKINS: Record<Skin, string> = {
     button.ghost { background: var(--vscode-button-secondaryBackground, #3a3d41); }
   `,
   hybrid: `
-    body { font: 13px/1.45 var(--vscode-font-family, system-ui); background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode-editor-foreground, #d4d4d4); margin: 0; }
+    body { --r: 5px; font: 13px/1.45 var(--vscode-font-family, system-ui); background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode-editor-foreground, #d4d4d4); margin: 0; }
     .wrap { max-width: 900px; margin: 0 auto; padding: 0 18px 24px; }
     .head { position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background, #1e1e1e); padding: 12px 0 8px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .head h1 { font-size: 17px; font-weight: 600; margin: 0 0 2px; }
@@ -226,13 +226,13 @@ const SKINS: Record<Skin, string> = {
     .layout { display: flex; gap: 20px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: calc(var(--head-h, 62px) + 10px); flex: 0 0 168px; max-height: calc(100vh - var(--head-h, 62px) - 64px); overflow: auto; font-size: 12px; padding: 2px 0 2px 10px; border-left: 1px solid var(--vscode-widget-border, #3c3c3c); }
-    .rail a { display: flex; align-items: baseline; gap: 6px; color: var(--vscode-descriptionForeground, #9d9d9d); text-decoration: none; padding: 2px 0; line-height: 20px; }
+    .rail a { display: flex; align-items: baseline; gap: 6px; color: var(--vscode-descriptionForeground, #9d9d9d); text-decoration: none; padding: 2px 8px; margin-right: 4px; line-height: 20px; border-radius: var(--r); }
     .rail a .pend { flex: 0 0 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
     .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rail a.lvl1 .txt { padding-left: 11px; }
-    .rail a:hover { color: var(--vscode-textLink-foreground, #3794ff); text-decoration: underline; }
-    .rail a.active { color: var(--vscode-foreground, #d4d4d4); }
-    .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 0; border-bottom: 1px solid rgba(128,128,128,.10); }
+    .rail a:hover { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-hoverBackground, rgba(128,128,128,.11)); }
+    .rail a.active { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,.17)); }
+    .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px; border-bottom: 1px solid rgba(128,128,128,.10); border-radius: var(--r); }
     .row .label { flex: 1 1 auto; }
     .row .ctrl { flex: 0 0 220px; display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
     .heading { font-size: 14px; font-weight: 600; margin-top: 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
@@ -242,20 +242,21 @@ const SKINS: Record<Skin, string> = {
     .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
     .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }
-    input[type=number], input[type=text], select { font: inherit; padding: 3px 7px; background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #d4d4d4); border: 1px solid var(--vscode-input-border, transparent); }
+    input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; border-radius: var(--r); background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #d4d4d4); border: 1px solid var(--vscode-input-border, transparent); }
     input[type=number]:not(:disabled), input[type=text]:not(:disabled) { border-color: var(--vscode-input-border, #454545); }
     input[disabled], select[disabled] { opacity: .5; }
-    .dirty { outline: 1px solid var(--vscode-focusBorder, #0e639c); }
+    .row.dirty { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, #0e639c); }
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .foot .status { flex: 1 1 auto; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
-    button { font: inherit; padding: 5px 14px; background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
+    button { font: inherit; padding: 5px 14px; border-radius: var(--r); background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
     button.ghost { background: var(--vscode-button-secondaryBackground, #3a3d41); }
     button:disabled { opacity: .5; }
   `,
 };
 
 function rowHtml(item: FormItem, interactive: boolean, gutterWidth: number | undefined, link: { anchor?: string; section?: string }): string {
-  const pad = item.depth * 18;
+  // 7px of breathing room so the changed-row ring never touches the label or the control.
+  const pad = item.depth * 18 + 7;
   const id = interactive
     ? ` data-id="${escape(item.id)}"${item.parents.length ? ` data-parents="${escape(item.parents.join(" "))}"` : ""}${item.readOnly ? ' data-locked="1"' : ""}`
     : "";
@@ -290,7 +291,7 @@ function rowHtml(item: FormItem, interactive: boolean, gutterWidth: number | und
 
 const MODAL_CSS = `
     .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .card { display: flex; flex-direction: column; width: min(680px, 100%); max-height: 100%; background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-widget-border, #3c3c3c); box-shadow: 0 10px 28px rgba(0,0,0,.55); }
+    .card { display: flex; flex-direction: column; width: min(680px, 100%); max-height: 100%; border-radius: var(--r, 5px); background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-widget-border, #3c3c3c); box-shadow: 0 10px 28px rgba(0,0,0,.55); }
     .mhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .mtitle { font-size: 15px; font-weight: 500; color: var(--vscode-foreground, #d4d4d4); }
     .msub { font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); margin-top: 3px; }

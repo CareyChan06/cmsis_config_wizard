@@ -2,7 +2,7 @@
   "name": "cmsis-config-wizard",
   "displayName": "CMSIS Configuration Wizard",
   "description": "Read and edit Keil/CMSIS Configuration Wizard annotations without touching the source by hand.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "carey",
   "private": true,
   "license": "UNLICENSED",

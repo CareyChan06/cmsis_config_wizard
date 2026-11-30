@@ -65,7 +65,7 @@
 ## 安装 vsix
 
 ```
-code --install-extension cmsis-config-wizard-0.1.1.vsix
+code --install-extension cmsis-config-wizard-0.1.2.vsix
 ```
 
 ## 打包
