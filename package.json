@@ -9,6 +9,10 @@
     "build": "npm run build --workspaces --if-present",
     "check": "npm run check --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "package": "npm run package --workspace packages/vscode",
     "corpus": "node packages/core/tools/corpus_report.mjs tools/.tmp/corpus.txt"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^4.1.1"
   }
 }

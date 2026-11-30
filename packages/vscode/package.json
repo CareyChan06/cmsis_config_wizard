@@ -47,7 +47,8 @@
     "build": "node build.mjs",
     "check": "tsc -p tsconfig.json",
     "watch": "node build.mjs --watch",
-    "test": "node build.mjs && node --test"
+    "test": "node build.mjs && node --test",
+    "package": "node build.mjs && vsce package --no-dependencies --allow-missing-repository"
   },
   "dependencies": {
     "@cmsis-wizard/core": "^0.1.0"
