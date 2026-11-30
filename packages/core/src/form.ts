@@ -2,6 +2,7 @@ import { enums, rangeModifier, rangeViolation, readControl, scaleModifier } from
 import type { ControlReadout } from "./accessor.ts";
 import { editWrites, valueSpanKey } from "./edit.ts";
 import type { FileEdit, WriteIntent } from "./edit.ts";
+import { editToggle, readToggle } from "./toggle.ts";
 import { formatInteger } from "./values.ts";
 import type { ControlNode, Diagnostic, GroupNode, Node, ParsedSource } from "./types.ts";
 
@@ -108,14 +109,17 @@ function controlItem(node: ControlNode, depth: number, disabled: boolean, parent
   };
 }
 
-function groupItem(node: GroupNode, depth: number, disabled: boolean, parents: string[]): FormItem {
+function groupItem(parsed: ParsedSource, node: GroupNode, depth: number, disabled: boolean, parents: string[]): FormItem {
   const readout = node.target ? readControl(node) : undefined;
+  const toggle = node.letter === "c" ? readToggle(parsed, node) : undefined;
+  const state = toggle !== undefined && "error" in toggle ? undefined : toggle;
+  const blocked = toggle !== undefined && "error" in toggle ? toggle.error : undefined;
   const inverted = node.inverted;
   const itemValue = readout?.itemValue;
-  const checked = readout ? (itemValue === undefined ? !inverted : inverted ? itemValue === 0 : itemValue !== 0) : undefined;
+  const checked = state ? state.checked : readout ? (itemValue === undefined ? !inverted : inverted ? itemValue === 0 : itemValue !== 0) : undefined;
   return {
     id: groupId(node),
-    kind: node.letter === "e" ? "enable" : "heading",
+    kind: node.letter === "e" || node.letter === "c" ? "enable" : "heading",
     depth,
     label: node.title,
     help: node.tooltips,
@@ -130,8 +134,8 @@ function groupItem(node: GroupNode, depth: number, disabled: boolean, parents: s
     checked,
     disabled,
     parents,
-    readOnly: readout?.readOnly,
-    violation: readout?.violation,
+    readOnly: blocked ?? readout?.readOnly,
+    violation: state ? state.mixed : readout?.violation,
     valueHint: undefined,
   };
 }
@@ -146,7 +150,7 @@ export function buildForm(parsed: ParsedSource, title = ""): FormModel {
         continue;
       }
       if (node.kind === "group") {
-        const item = groupItem(node, depth, disabled, parents);
+        const item = groupItem(parsed, node, depth, disabled, parents);
         items.push(item);
         const nested = item.kind === "enable" ? [...parents, item.id] : parents;
         visit(node.children, item.kind === "enable" ? depth + 1 : depth, disabled || item.checked === false, nested);
@@ -343,6 +347,7 @@ const MODAL_CSS = `
     .vals .now { color: var(--vscode-charts-green, #89d185); }
     .code { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; line-height: 1.6; white-space: pre; color: var(--vscode-editor-foreground, #d4d4d4); margin-top: 2px; }
     .code .add { background: var(--vscode-diffEditor-insertedTextBackground, rgba(155,185,85,.2)); }
+    .code .del { background: var(--vscode-diffEditor-removedTextBackground, rgba(255,0,0,.24)); text-decoration: line-through; color: var(--vscode-editorWhitespaceForeground, rgba(128,128,128,.75)); }
     .warn { font-size: 11px; line-height: 1.6; color: var(--vscode-editorWarning-foreground, #cca700); }
     .more { font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); padding: 6px 0; }
   `;
@@ -446,11 +451,15 @@ const CLIENT = `
   let confirming = null;
   const CONFIRM_LIMIT = 12;
 
+  // A span with nothing in it removed text rather than replaced it, so the code line shows
+  // what used to be there, struck through, at the spot it came off.
   const codeHtml = (row) => {
     let out = "";
     let at = 0;
     for (const s of row.spans) {
-      out += esc(row.after.slice(at, s.start)) + '<span class="add">' + esc(row.after.slice(s.start, s.end)) + "</span>";
+      out += esc(row.after.slice(at, s.start));
+      if (s.start === s.end && s.was) out += '<span class="del">' + esc(s.was) + "</span>";
+      else out += '<span class="add">' + esc(row.after.slice(s.start, s.end)) + "</span>";
       at = s.end;
     }
     return out + esc(row.after.slice(at));
@@ -484,11 +493,12 @@ const CLIENT = `
     host.className = "scrim";
     host.innerHTML =
       '<div class="card" role="dialog" aria-modal="true">' +
-      '<div class="mhead"><div><div class="mtitle">写回 ' + (msg.count || rows.length) + ' 处改动</div>' +
-      '<div class="msub">' + esc(msg.file || "") + "</div></div>" +
+      // The panel counts rows, a code toggle writes one edit per line: say both rather than picking one.
+      '<div class="mhead"><div><div class="mtitle">写回 ' + (pending.size || msg.count || rows.length) + ' 项改动</div>' +
+      '<div class="msub">' + esc(msg.file || "") + (rows.length === pending.size ? "" : " · " + rows.length + " 行") + "</div></div>" +
       '<button class="mx" data-act="no" title="取消 (Esc)">×</button></div>' +
       '<div class="mbody">' + rows.slice(0, CONFIRM_LIMIT).map(changeHtml).join("") +
-      (rows.length > CONFIRM_LIMIT ? '<div class="more">另有 ' + (rows.length - CONFIRM_LIMIT) + " 处改动，应用时一并写回</div>" : "") +
+      (rows.length > CONFIRM_LIMIT ? '<div class="more">另有 ' + (rows.length - CONFIRM_LIMIT) + " 行，应用时一并写回</div>" : "") +
       (msg.notes || []).map((n) => '<div class="warn">! ' + esc(n) + "</div>").join("") + "</div>" +
       '<div class="mfoot"><span class="mhint">写回即保存文件；关闭该标签页前仍可用 Ctrl+Z 撤销。</span>' +
       '<span class="mbtns"><button class="ghost" data-act="no">取消</button><button data-act="yes">应用</button></span></div></div>';
@@ -626,6 +636,17 @@ export function planChanges(parsed: ParsedSource, changes: FormChange[]): Change
     const node = index.get(change.id);
     if (!node) {
       rejected.push({ id: change.id, reason: "this row is no longer in the file, reopen the wizard" });
+      continue;
+    }
+    // A code toggle writes no value: it puts or takes `//` on a range of lines, one edit per line.
+    if (node.kind === "group" && node.letter === "c") {
+      if (typeof change.value !== "boolean") {
+        rejected.push({ id: change.id, reason: "a code toggle only takes a checkbox value" });
+        continue;
+      }
+      const lineEdits = editToggle(parsed, node, node.inverted ? !change.value : change.value);
+      if ("error" in lineEdits) rejected.push({ id: change.id, reason: lineEdits.error });
+      else edits.push(...lineEdits);
       continue;
     }
     let intent: WriteIntent | string;

@@ -25,6 +25,8 @@ export {
 export type { ControlReadout, FieldSpec, WritePlan } from "./accessor.ts";
 export { applyEdits, checkEdit, editOption, editValue, editWrites, previewEdits, valueSpanKey } from "./edit.ts";
 export type { EditFailure, EditPreviewLine, EditPreviewSpan, FileEdit, WriteIntent } from "./edit.ts";
+export { editToggle, readToggle } from "./toggle.ts";
+export type { ToggleReadout } from "./toggle.ts";
 
 export function walk(nodes: import("./types.ts").Node[], visit: (node: import("./types.ts").Node, depth: number) => void, depth = 0): void {
   for (const node of nodes) {

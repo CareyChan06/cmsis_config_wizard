@@ -109,6 +109,7 @@ export function parseSource(text: string): ParsedSource {
       kind: "group",
       letter: tag.letter as "h" | "e" | "c",
       inverted: tag.inverted,
+      skip: tag.skip,
       bit: tag.bit,
       bitFrom: tag.bitFrom,
       bitTo: tag.bitTo,
@@ -123,6 +124,10 @@ export function parseSource(text: string): ParsedSource {
     };
     if (tag.letter === "e" && group.target?.kind === "unbound") {
       diagnostics.push({ severity: "warning", code: "unbound", line, message: `${tag.raw} has no code symbol to modify` });
+    }
+    // The spec says a code toggle must not be nested: the inner range is already commented by the outer one.
+    if (tag.letter === "c" && stack.some((g) => g.letter === "c")) {
+      diagnostics.push({ severity: "warning", code: "nested-code-toggle", line, message: `${tag.raw} nests inside another code toggle` });
     }
     children().push(group);
     stack.push(group);

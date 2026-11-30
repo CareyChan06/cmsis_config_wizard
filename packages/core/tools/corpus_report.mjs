@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { parseSource, planWrite, readControl, walk } from "../src/index.ts";
+import { applyEdits, editToggle, parseSource, planWrite, readControl, readToggle, walk } from "../src/index.ts";
 
 const listFile = process.argv[2];
 if (!listFile) {
@@ -27,6 +27,8 @@ const valueKinds = {};
 const violations = {};
 const roundTrip = { checked: 0, bad: 0, samples: [] };
 const enumGaps = { count: 0, samples: [] };
+const toggles = {};
+const toggleTrip = { checked: 0, bad: 0, samples: [] };
 let violationSample;
 
 const classifyLiteral = (raw) => {
@@ -44,6 +46,46 @@ const classifyLiteral = (raw) => {
   else k = "other";
   bump(literals, k);
 };
+/** Every `<c>` in the corpus: what it reads as, and whether comment + uncomment is the identity. */
+const checkToggle = (file, source, node) => {
+  const where = `${file.replace(/^.*Packs./, "")}:${node.line + 1}`;
+  const state = readToggle(source, node);
+  if ("error" in state) {
+    bump(toggles, `locked: ${state.error.replace(/\d+/g, "N")}`);
+    return;
+  }
+  // What the file holds, not what the box shows: for `<!c>` the two are the other way round.
+  const live = node.inverted ? !state.checked : state.checked;
+  bump(toggles, `${node.inverted ? "<!c>" : "<c>"} ${state.mixed ? "mixed" : live ? "code live" : "code commented"} over ${state.lines.length} line${state.lines.length === 1 ? "" : "s"}`);
+
+  // Flip to the other state first: a block that already sits where the box shows it would make the
+  // first write a no-op, and the round trip would prove nothing.
+  const off = editToggle(source, node, !live);
+  if ("error" in off) {
+    toggleTrip.bad++;
+    if (toggleTrip.samples.length < 8) toggleTrip.samples.push(`${where} refuses to ${live ? "comment" : "uncomment"}: ${off.error}`);
+    return;
+  }
+  const flipped = parseSource(applyEdits(source, off));
+  let again;
+  walk(flipped.nodes, (n) => {
+    if (n.kind === "group" && n.letter === "c" && n.line === node.line) again = n;
+  });
+  const on = again ? editToggle(flipped, again, live) : { error: "the block is not there after one write" };
+  if ("error" in on) {
+    toggleTrip.bad++;
+    if (toggleTrip.samples.length < 8) toggleTrip.samples.push(`${where} refuses to uncomment: ${on.error}`);
+    return;
+  }
+  toggleTrip.checked++;
+  const back = applyEdits(flipped, on);
+  if (back !== applyEdits(source, [])) {
+    toggleTrip.bad++;
+    const at = node.line + 1 + (node.skip ?? 0);
+    if (toggleTrip.samples.length < 8) toggleTrip.samples.push(`${where} ${JSON.stringify(source.lines[at])} -> ${JSON.stringify(flipped.lines[at])} -> ${JSON.stringify(parseSource(back).lines[at])}`);
+  }
+};
+
 let parsed = 0;
 let withRegion = 0;
 let controlCount = 0;
@@ -71,6 +113,7 @@ for (const file of files) {
   }
   walk(result.nodes, (node) => {
     if (node.kind === "text") return;
+    if (node.kind === "group" && node.letter === "c") checkToggle(file, result, node);
     if (node.target) {
       const where = `${file.replace(/^.*Packs./, "")}:${node.line + 1}`;
       const ro = readControl(node);
@@ -139,6 +182,10 @@ show("range violations", violations);
 if (violationSample) console.log("  sample:", violationSample.slice(0, 160));
 console.log(`\n== integer write round-trip == ${roundTrip.checked - roundTrip.bad}/${roundTrip.checked} keep their exact original text`);
 for (const s of roundTrip.samples) console.log("  ", s.slice(0, 160));
+console.log(`\n== code toggles == ${toggleTrip.checked} writable of ${Object.values(toggles).reduce((a, b) => a + b, 0)}`);
+for (const [k, v] of Object.entries(toggles).sort((a, b) => b[1] - a[1])) console.log(String(v).padStart(7), k);
+console.log(`\n== toggle round-trip == ${toggleTrip.checked - toggleTrip.bad}/${toggleTrip.checked} come back byte-identical after comment + uncomment`);
+for (const s of toggleTrip.samples) console.log("  ", s.slice(0, 180));
 console.log(`\n== option lists with nothing selected == ${enumGaps.count}`);
 for (const s of enumGaps.samples) console.log("  ", s.slice(0, 160));
 console.log("\n== diagnostic samples ==");

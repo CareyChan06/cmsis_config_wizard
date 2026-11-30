@@ -82,6 +82,8 @@ export interface GroupNode {
   kind: "group";
   letter: "h" | "e" | "c";
   inverted: boolean;
+  /** For `<c>`, how many lines after the annotation the commented range starts on. */
+  skip: number | undefined;
   bit: number | undefined;
   bitFrom: number | undefined;
   bitTo: number | undefined;
