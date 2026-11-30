@@ -282,9 +282,6 @@ const SKINS: Record<Skin, string> = {
     /* The user agent gives a checkbox a 3px margin, which pulls it out of the control column. */
     input[type=checkbox] { margin: 0; }
     .row.dirty { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, #0e639c); }
-    .row.dirty::after { background: var(--vscode-focusBorder, #0e639c); }
-    /* The changed row's line now sits on whichever block closes it, which may be two steps down. */
-    .row.dirty + .help, .row.dirty + .bad, .row.dirty + .help + .bad { border-bottom-color: var(--vscode-focusBorder, #0e639c); }
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .foot .status { flex: 1 1 auto; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     button { font: inherit; padding: 5px 14px; border-radius: var(--r); background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
