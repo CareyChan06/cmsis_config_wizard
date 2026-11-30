@@ -184,12 +184,19 @@ test("applying a change rewrites the value span through a workspace edit", async
 });
 
 test("a value outside the declared range never reaches the file", async () => {
-  const { calls } = withHost();
+  const rejectCalls = [];
+  const confirmCalls = [];
+  const { calls } = withHost({ rejectCalls, confirmCalls });
   await calls.command();
   await calls.messageHandler({ command: "apply", changes: [{ id: idOf(calls.html, "STACK"), value: 9999 }] });
   assert.equal(calls.applied.length, 0);
   assert.equal(calls.saved, 0);
-  assert.match(calls.error[0] ?? "", /outside the range 0\.\.1024/);
+  assert.equal(confirmCalls.length, 0, "a refused value is never offered for confirmation");
+  assert.equal(rejectCalls.length, 1, "the refusal goes back to the row it happened to");
+  assert.equal(rejectCalls[0]?.rejected[0]?.id, idOf(calls.html, "STACK"));
+  assert.match(String(rejectCalls[0]?.rejected[0]?.reason), /outside the range 0\.\.1024/);
+  assert.equal(rejectCalls[0]?.rejected[0]?.note, "9999 不在注解允许的 0…1024 里", "and the row says it in Chinese, blaming the typed value not the file");
+  assert.equal(calls.error.length, 0, "no toast quoting an internal id");
 });
 
 test("cancelling the confirmation leaves the file alone", async () => {

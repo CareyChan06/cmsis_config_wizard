@@ -4,7 +4,7 @@ export { commentTexts, parseModifier, parseTag, readComment, tokenize } from "./
 export { scanSymbols } from "./binding.ts";
 export { formatInteger, parseLiteral, parseNumber } from "./values.ts";
 export type { IntegerSyntax, Literal } from "./values.ts";
-export { buildForm, nodeIndex, planChanges, renderFormHtml } from "./form.ts";
+export { buildForm, explain, nodeIndex, planChanges, renderFormHtml } from "./form.ts";
 export type { ChangePlan, EchoMode, FormChange, FormItem, FormModel, FormNumber, FormOption, Skin } from "./form.ts";
 export {
   enums,

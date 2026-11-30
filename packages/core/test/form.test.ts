@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyEdits, buildForm, parseSource, planChanges, renderFormHtml } from "../src/index.ts";
+import { applyEdits, buildForm, explain, parseSource, planChanges, renderFormHtml } from "../src/index.ts";
 import type { FormItem } from "../src/index.ts";
 
 const MARKER = "// <<< Use Configuration Wizard in Context Menu >>>";
@@ -82,6 +82,7 @@ test("form changes become file edits, and refused ones say why", () => {
   const outOfRange = planChanges(parsed, [{ id: idOf("Level"), value: 9 }]);
   assert.equal(outOfRange.edits.length, 0);
   assert.match(outOfRange.rejected[0]?.reason as string, /outside the range 1\.\.8/);
+  assert.equal(explain(outOfRange.rejected[0]?.reason as string, "typed").text, "9 不在注解允许的 1…8 里", "a value someone typed is not the file's fault");
 
   const gone = planChanges(parsed, [{ id: "999:Nope", value: 1 }]);
   assert.match(gone.rejected[0]?.reason as string, /no longer in the file/);
@@ -245,11 +246,39 @@ test("a divider closes an item, so it never falls between a row and its own desc
     END,
   ].join("\n"));
   const html = renderFormHtml(buildForm(parsed), { interactive: true });
-  assert.equal((html.match(/class="row ctl cont"/g) ?? []).length, 2, "both rows with blocks below them hand the divider down");
+  assert.equal((html.match(/class="row ctl[^"]*cont/g) ?? []).length, 2, "both rows with blocks below them hand the divider down");
   assert.match(html, /<div class="help"/, "a description alone carries the line");
-  assert.match(html, /<div class="help tail"/, "a description a warning follows carries none");
-  assert.match(html, /<div class="bad"/, "the warning closes that item, so it carries the line");
+  assert.match(html, /<div class="why"[^>]*><div class="wline"/, "so does the sentence about a bad value, above the description it goes with");
   assert.match(html, /\.row\.cont::after \{ background: transparent/, "and the row itself draws nothing");
+});
+
+test("a value the file already holds outside its own range rings the row and says so under it", () => {
+  const parsed = parseSource([MARKER, "// <o>Level <1-8>", "//   <i>Six is plenty.", "#define LEVEL 42", END].join("\n"));
+  const row = pick(buildForm(parsed).items, "Level");
+  assert.equal(row.violation, "42 is outside the range 1..8");
+  assert.deepEqual(row.errors, []);
+
+  const html = renderFormHtml(buildForm(parsed), { interactive: true });
+  assert.match(html, /class="row ctl[^"]*badrow"/, "the ring marks the row");
+  assert.match(html, /<div class="why"[^>]*><div class="wline" title="42 is outside the range 1\.\.8">文件里写的是 42，不在注解允许的 1…8 里<\/div>/, "and the sentence sits under it, the English one hover away");
+  assert.match(html, /<span class="hint range">有效范围 1…8<\/span>/, "what the box allows is quoted beside the box, while the box is in use");
+  assert.ok(!html.includes('<span class="err"') && !html.includes("showTip"), "nothing about an error asks anyone to hover first");
+});
+
+test("what the parser could not read lands on the nearest row at or below it", () => {
+  const parsed = parseSource([MARKER, "// <h>Inputs", "//   <o>X <0-9> <weird>", "#define X 5", END].join("\n"));
+  const { items } = buildForm(parsed);
+  assert.deepEqual(pick(items, "Inputs").errors, ["parse:unclosed-block:h block opened here is never closed"]);
+  assert.match(pick(items, "X <weird>").errors[0] ?? "", /^parse:literal-token:<weird> is not an annotation/);
+
+  const html = renderFormHtml(buildForm(parsed), { interactive: true });
+  assert.match(html, /<div class="row heading[^"]*"[^>]*data-problems="[^"]*一直没关掉[^"]*"/, "the unclosed block is told where its heading is");
+  assert.match(html, /<div class="wline" title="parse:unclosed-block:h block opened here is never closed">这一节的 &lt;h&gt; 一直没关掉/, "in words, with the core's own line behind them");
+  assert.match(html, /<span class="hint range">有效范围 0…9<\/span><input type="text" data-role="value" value="5"/, "and the box quotes what it allows without moving the box");
+  assert.match(html, /id="problems"[^>]*>2 处错误</, "both of them count");
+
+  const clean = renderFormHtml(buildForm(parseSource([MARKER, "// <h>Inputs", "//   <o>X <0-9>", "#define X 5", "// </h>", END].join("\n"))), { interactive: true });
+  assert.match(clean, /id="problems" hidden/, "a form with nothing wrong says nothing");
 });
 
 test("an emptied or fractional number box is refused instead of writing zero", () => {

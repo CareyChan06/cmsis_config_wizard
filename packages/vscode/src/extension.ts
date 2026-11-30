@@ -14,7 +14,7 @@ import {
   workspace,
 } from "vscode";
 
-import { buildForm, parseSource, planChanges, previewEdits, renderFormHtml } from "@cmsis-wizard/core";
+import { buildForm, explain, parseSource, planChanges, previewEdits, renderFormHtml } from "@cmsis-wizard/core";
 import type { ChangePlan, EchoMode, FormChange, ParsedSource } from "@cmsis-wizard/core";
 
 /** The one display preference: how often a number box gets the same value read in the other base. */
@@ -139,6 +139,14 @@ class WizardPanel {
     });
   }
 
+  /** A refusal belongs on the row it happened to, where the value was typed, not in a toast that quotes an id. */
+  private showRejections(rejected: { id: string; reason: string }[]): void {
+    void this.panel.webview.postMessage({
+      command: "rejections",
+      rejected: rejected.map((r) => ({ id: r.id, reason: r.reason, note: explain(r.reason, "typed").text })),
+    });
+  }
+
   private async onMessage(message: { command?: string; changes?: unknown; id?: number; accepted?: boolean }): Promise<void> {
     if (message.command === "refresh") {
       this.render();
@@ -147,7 +155,7 @@ class WizardPanel {
     if (message.command === "validate") {
       // Ask the core what it would refuse about the values typed so far, and let the panel say it out loud.
       const plan = planChanges(parseSource(this.doc.getText()), Array.isArray(message.changes) ? (message.changes as FormChange[]) : []);
-      void this.panel.webview.postMessage({ command: "rejections", rejected: plan.rejected.map((r) => ({ id: r.id, reason: r.reason })) });
+      this.showRejections(plan.rejected);
       return;
     }
     if (message.command === "confirm-answer") {
@@ -163,7 +171,9 @@ class WizardPanel {
     const parsed = parseSource(this.doc.getText());
     const plan = planChanges(parsed, message.changes as FormChange[]);
     if (plan.rejected.length) {
-      window.showErrorMessage(`向导拒绝写回：\n${plan.rejected.map((r) => `${r.id}: ${r.reason}`).join("\n")}`);
+      // The same channel as the live check: the rows light up and the footer counts them, so the reason
+      // sits next to the value it is about instead of in a toast that quotes an internal id.
+      this.showRejections(plan.rejected);
       return;
     }
     if (plan.edits.length === 0) {

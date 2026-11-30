@@ -21,6 +21,8 @@ export interface FormNumber {
   max: number | undefined;
   step: number | undefined;
   scale: string | undefined;
+  /** The range and step as the annotation writes them, which is what an editing hint has to quote. */
+  limit: string | undefined;
 }
 
 export interface FormItem {
@@ -47,6 +49,8 @@ export interface FormItem {
   parents: string[];
   readOnly: string | undefined;
   violation: string | undefined;
+  /** Parser complaints anchored to this row, in the `parse:<code>:<message>` shape `explain` reads. */
+  errors: string[];
   /** The same number read in the base the box does not show, so a hex box still has a decimal reading. */
   valueHint: string | undefined;
 }
@@ -98,6 +102,7 @@ function numberInfo(node: ControlNode): FormNumber | undefined {
     max: range?.max.value,
     step: range?.step?.value,
     scale: scale ? `${scale.op}${scale.operand}` : undefined,
+    limit: range ? `${range.min.raw}…${range.max.raw}${range.step ? `，步进 ${range.step.raw}` : ""}` : undefined,
   };
 }
 
@@ -128,6 +133,7 @@ function controlItem(node: ControlNode, depth: number, disabled: boolean, parent
     parents,
     readOnly: readout.readOnly,
     violation: readout.violation,
+    errors: [],
     valueHint: otherBaseReading(box),
   };
 }
@@ -160,6 +166,7 @@ function groupItem(parsed: ParsedSource, node: GroupNode, depth: number, disable
     parents,
     readOnly: blocked ?? readout?.readOnly,
     violation: state ? state.mixed : readout?.violation,
+    errors: [],
     valueHint: undefined,
   };
 }
@@ -170,7 +177,7 @@ export function buildForm(parsed: ParsedSource, title = ""): FormModel {
   const visit = (nodes: Node[], depth: number, disabled: boolean, parents: string[]): void => {
     for (const node of nodes) {
       if (node.kind === "text") {
-        items.push({ id: `${node.line}:note`, kind: "note", depth, label: node.note, help: [], name: "", line: node.line, value: "", itemValue: undefined, displayNumber: undefined, numberText: undefined, number: undefined, maxLength: undefined, options: undefined, checked: undefined, disabled, parents, readOnly: undefined, violation: undefined, valueHint: undefined });
+        items.push({ id: `${node.line}:note`, kind: "note", depth, label: node.note, help: [], name: "", line: node.line, value: "", itemValue: undefined, displayNumber: undefined, numberText: undefined, number: undefined, maxLength: undefined, options: undefined, checked: undefined, disabled, parents, readOnly: undefined, violation: undefined, errors: [], valueHint: undefined });
         continue;
       }
       if (node.kind === "group") {
@@ -184,6 +191,12 @@ export function buildForm(parsed: ParsedSource, title = ""): FormModel {
     }
   };
   visit(parsed.nodes, 0, false, []);
+  // A parser complaint has a line but no control of its own, so it hangs on the first row at or after
+  // that line, which is the row a person is looking at when they wonder where the annotation went.
+  for (const one of parsed.diagnostics) {
+    const host = items.find((i) => Number.parseInt(i.id, 10) >= one.line) ?? items[items.length - 1];
+    host?.errors.push(`parse:${one.code}:${one.message}`);
+  }
   return { title, items, diagnostics: parsed.diagnostics };
 }
 
@@ -202,7 +215,7 @@ const SKINS: Record<Skin, string> = {
     .head { padding: 12px 16px; border-bottom: 1px solid #dcdcdc; }
     .body { padding: 8px 14px 16px; }
     .row { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
-    .row, .help, .bad { padding-left: var(--pad, 7px); }
+    .row, .help { padding-left: var(--pad, 7px); }
     .row .label { flex: 1 1 auto; min-width: 0; }
     .row .ctrl { flex: 0 1 auto; min-width: 210px; display: flex; gap: 6px; justify-content: flex-end; }
     .row.ctl { align-items: center; box-sizing: border-box; min-height: 30px; }
@@ -214,7 +227,14 @@ const SKINS: Record<Skin, string> = {
     .hint { color: #7a7a7a; }
     .ro { font-size: 11px; color: #7a7a7a; border: 1px solid #c8c8c8; padding: 1px 5px; }
     .roval { font-family: Consolas, monospace; font-size: 12px; color: #5a5a5a; overflow-wrap: anywhere; }
-    .badhint { color: #b5342c; font-size: 12px; margin-right: 6px; }
+    /* A row the file or the parser disagrees with is ringed, and says which just below itself. */
+    .row.badrow { box-shadow: inset 0 0 0 1px #b5342c; }
+    .why { color: #b5342c; font-size: 12px; margin: 1px 0 3px; }
+    /* What a box allows is worth reading while it is being typed in, and nowhere else. */
+    .range { display: none; }
+    .row:focus-within .range { display: inline; }
+    .prob { color: #b5342c; }
+    .row.flash { outline: 1px solid #b5342c; outline-offset: 3px; }
     .layout { display: flex; gap: 16px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: 8px; flex: 0 0 150px; max-height: 90vh; overflow: auto; font-size: 12px; border-left: 1px solid #dcdcdc; padding-left: 8px; }
@@ -226,8 +246,8 @@ const SKINS: Record<Skin, string> = {
     .rail a.active { color: #101010; font-weight: 600; }
     .heading { scroll-margin-top: 8px; }
     .note { color: #5a5a5a; font-style: italic; }
-    .bad { color: #b00000; font-size: 12px; }
-    .foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid #dcdcdc; background: #f7f7f7; }
+    .foot { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid #dcdcdc; background: #f7f7f7; }
+    .foot .status { flex: 1 1 auto; color: #5a5a5a; font-size: 12px; }
     button { font: inherit; padding: 4px 14px; }
   `,
   vscode: `
@@ -238,7 +258,7 @@ const SKINS: Record<Skin, string> = {
     .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     .row { padding: 7px 0 9px var(--pad, 7px); position: relative; }
     /* Indent a description by margin, not padding, so the line it carries starts at its text. */
-    .help, .bad { margin-left: var(--pad, 7px); }
+    .help { margin-left: var(--pad, 7px); }
     .row::after { content: ""; position: absolute; left: var(--pad, 7px); right: 0; bottom: 0; height: 1px; background: rgba(128,128,128,.16); }
     /* A row that has a description or a warning reads as one block with it, so the line goes under that. */
     .row.cont::after { background: transparent; }
@@ -253,7 +273,17 @@ const SKINS: Record<Skin, string> = {
     /* A locked row names its lock in a chip, with the file's own text standing in for the box. */
     .ro { font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); border: 1px solid var(--vscode-widget-border, #3c3c3c); padding: 1px 5px; }
     .roval { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); overflow-wrap: anywhere; }
-    .badhint { color: var(--vscode-errorForeground, #f48771); margin-right: 6px; }
+    /* A row the file or the parser disagrees with is ringed, and says which just below itself. */
+    .row.badrow { box-shadow: inset 0 0 0 1px var(--vscode-inputValidation-errorBorder, #be1100); }
+    .why { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin: 3px 0 0 var(--pad, 7px); }
+    .why.last { padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
+    .why.last.tail { padding-bottom: 0; border-bottom: 0; }
+    /* What a box allows is worth reading while it is being typed in, and nowhere else. */
+    .range { display: none; }
+    .row:focus-within .range { display: inline; }
+    .prob { background: none; color: var(--vscode-errorForeground, #f48771); }
+    .prob:hover { background: none; text-decoration: underline; }
+    .row.flash { outline: 1px solid var(--vscode-errorForeground, #f48771); outline-offset: 3px; }
     .layout { display: flex; gap: 20px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: calc(var(--head-h, 62px) + 10px); flex: 0 0 168px; max-height: calc(100vh - var(--head-h, 62px) - 64px); overflow: auto; font-size: 12px; padding-left: 10px; border-left: 1px solid var(--vscode-widget-border, #3c3c3c); }
@@ -265,8 +295,8 @@ const SKINS: Record<Skin, string> = {
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); }
     .heading { scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
-    .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin-top: 3px; padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
-    .foot { position: sticky; bottom: 0; display: flex; gap: 8px; justify-content: flex-end; padding: 12px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .prob { font-size: 12px; padding: 3px 6px; }
+    .foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 12px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     button { font: inherit; padding: 5px 14px; background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
     button.ghost { background: var(--vscode-button-secondaryBackground, #3a3d41); }
   `,
@@ -308,18 +338,28 @@ const SKINS: Record<Skin, string> = {
     /* A locked row names its lock in a chip, with the file's own text standing in for the box. */
     .ro { font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); border: 1px solid var(--vscode-widget-border, #3c3c3c); border-radius: var(--r); padding: 1px 5px; }
     .roval { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); overflow-wrap: anywhere; }
-    .badhint { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin-right: 6px; }
+    /* A row the file or the parser disagrees with is ringed, and says which just below itself. */
+    .why { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin: 1px 0 4px var(--pad, 7px); }
+    .why.last { padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
+    /* What a box allows is worth reading while it is being typed in, and nowhere else. */
+    .range { display: none; }
+    .row:focus-within .range { display: inline; }
+    .prob { font-size: 12px; padding: 3px 6px; background: none; color: var(--vscode-errorForeground, #f48771); }
+    .prob:hover { background: none; text-decoration: underline; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
-    .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin: 1px 0 4px var(--pad, 7px); padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
-    /* A description closing a card needs no line of its own, and neither does one a warning follows. */
-    .help.tail, .bad.tail { margin-bottom: 5px; padding-bottom: 0; border-bottom: 0; }
+    /* A description closing a card needs no line of its own. */
+    .help.tail { margin-bottom: 5px; padding-bottom: 0; border-bottom: 0; }
+    .why.last.tail { margin-bottom: 5px; padding-bottom: 0; border-bottom: 0; }
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; border-radius: var(--r); background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #d4d4d4); border: 1px solid var(--vscode-input-border, transparent); }
     input[type=number]:not(:disabled), input[type=text]:not(:disabled) { border-color: var(--vscode-input-border, #454545); }
     input[disabled], select[disabled] { opacity: .5; }
     /* The user agent gives a checkbox a 3px margin, which pulls it out of the control column. */
     input[type=checkbox] { margin: 0; }
     .row.dirty { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, #0e639c); }
+    /* A problem outranks a pending change, so its ring comes after and wins. */
+    .row.badrow { box-shadow: inset 0 0 0 1px var(--vscode-inputValidation-errorBorder, #be1100); }
+    .row.flash { outline: 1px solid var(--vscode-errorForeground, #f48771); outline-offset: 3px; }
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .foot .status { flex: 1 1 auto; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     button { font: inherit; padding: 5px 14px; border-radius: var(--r); background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
@@ -329,11 +369,15 @@ const SKINS: Record<Skin, string> = {
 };
 
 /**
- * A locked row is shown as text plus a two-character chip, and the English reason stays in the
- * tooltip. The sentence is what the user reads; the value itself is already on the row, so it is
- * not repeated here.
+ * The core's English reason in the two forms the panel has room for: a short name for the kind of
+ * problem, and one sentence worth reading. A read-only row prints both; an error icon carries the
+ * sentence with the English behind it.
+ *
+ * `origin` says who the bad value belongs to. The same range complaint means "the file already says
+ * this" when the renderer finds it and "you typed this" when the core refused a box, and only the
+ * first one may blame the file.
  */
-function lockNote(reason: string): { chip: string; text: string } {
+export function explain(reason: string, origin: "file" | "typed" = "file"): { chip: string; text: string } {
   const line = /^line (\d+) `([\s\S]*?)` has no/.exec(reason);
   if (line) {
     const written = (line[2] as string).trim() || "空白";
@@ -350,7 +394,45 @@ function lockNote(reason: string): { chip: string; text: string } {
   if (/has no <\/c>/.test(reason)) return { chip: "代码块", text: "这一段没写 </c>，判不出要改哪些行" };
   if (/covers no lines/.test(reason)) return { chip: "代码块", text: "跳过之后到 </c> 之间已经没有代码行" };
   if (/covers only annotation lines/.test(reason)) return { chip: "代码块", text: "这一段里只有注解行，没有代码可改" };
-  return { chip: "只读", text: reason };
+
+  const outside = /^(\S+) is outside the range (.+)\.\.(.+)$/.exec(reason);
+  if (outside) {
+    const limit = `不在注解允许的 ${outside[2]}…${outside[3]} 里`;
+    return { chip: "超范围", text: origin === "file" ? `文件里写的是 ${outside[1]}，${limit}` : `${outside[1]} ${limit}` };
+  }
+  const step = /^(\S+) does not follow the step of (.+)$/.exec(reason);
+  if (step) {
+    const gap = `跟注解标的步进 ${step[2]} 对不上`;
+    return { chip: "步进", text: origin === "file" ? `文件里写的是 ${step[1]}，${gap}` : `${step[1]} ${gap}` };
+  }
+  const mixed = /^(\d+) of (\d+) lines in the block are commented$/.exec(reason);
+  if (mixed) return { chip: "混排", text: `块里 ${mixed[2]} 行有 ${mixed[1]} 行被注释掉了，开关状态不一致` };
+
+  // What a typed value can be refused for.
+  if (/^the box is empty/.test(reason)) return { chip: "空框", text: "框里是空的，没有要写的内容" };
+  const whole = /^"([\s\S]*)" is not a whole number/.exec(reason);
+  if (whole) return { chip: "非整数", text: `${whole[1]} 不是整数，文件里存的是整数` };
+  const numb = /^"([\s\S]*)" is not a number$/.exec(reason);
+  if (numb) return { chip: "不是数", text: `${numb[1]} 打不出一个数` };
+  if (/no longer in the file/.test(reason)) return { chip: "过期", text: "这一项已经不在文件里了，重开向导再看" };
+  if (/only takes a checkbox value$/.test(reason)) return { chip: "内部", text: "代码开关只接受勾选值" };
+  if (/no single-line value span|spans more than one line/.test(reason)) return { chip: "跨行值", text: "这个值跨了好几行，一次替换装不下" };
+
+  // What the parser could not make sense of, tagged with its code where buildForm attaches it.
+  const parse = /^parse:([a-z-]+):([\s\S]*)$/.exec(reason);
+  if (parse) {
+    const token = /^(\S+) /.exec(parse[2] as string)?.[1] ?? "";
+    switch (parse[1]) {
+      case "literal-token": return { chip: "读不懂", text: `${token} 既不是注解项也不是修饰符，按普通文字留着` };
+      case "unclosed-block": return { chip: "没闭合", text: `这一节的 <${token}> 一直没关掉，后面的层级和分组可能不准` };
+      case "stray-close": return { chip: "多关", text: `${token} 没有对应的开` };
+      case "mismatched-close": return { chip: "错关", text: `${token} 关的是另一种块` };
+      case "unbound": return { chip: "没绑定", text: `${token} 后面找不到能改的代码符号` };
+      case "nested-code-toggle": return { chip: "嵌套", text: `${token} 套在另一个代码开关里，规范说别这样写` };
+      case "late-marker": return { chip: "围栏晚", text: "围栏写得太靠后，uVision 只看文件前面一小段" };
+    }
+  }
+  return { chip: "问题", text: reason };
 }
 
 function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }, tail = false, echoMode: EchoMode = "auto"): string {
@@ -364,14 +446,22 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   const jump = link.anchor ? ` id="${link.anchor}"` : "";
   const sect = link.section ? ` data-section="${escape(link.section)}"` : "";
   // A locked row answers for itself on the block's first line, above whatever `<i>` text the annotation carries.
-  const lock = item.readOnly === undefined ? undefined : { reason: item.readOnly, note: lockNote(item.readOnly) };
+  const lock = item.readOnly === undefined ? undefined : { reason: item.readOnly, note: explain(item.readOnly) };
   const lines = lock ? [escape(lock.note.text), ...item.help.map(escape)] : item.help.map(escape);
-  // A divider closes an item, so it belongs to the last block of that item: the warning if there is one, else the description.
-  const help = lines.length ? `<div class="help${item.violation || tail ? " tail" : ""}" style="--pad:${pad}">${lines.join("<br>")}</div>` : "";
-  const bad = item.violation ? `<div class="bad${tail ? " tail" : ""}" style="--pad:${pad}">${escape(item.violation)}</div>` : "";
-  const cont = lines.length || item.violation ? " cont" : "";
-  if (item.kind === "note") return `<div class="row note${end}" style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>`;
-  if (item.kind === "heading") return `<div class="row heading${end}${cont}"${jump} style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>${help}`;
+  // A divider closes an item, so it belongs to the last block of that item, which is its description.
+  const help = lines.length ? `<div class="help${tail ? " tail" : ""}" style="--pad:${pad}">${lines.join("<br>")}</div>` : "";
+  // Everything wrong with this row: what the file holds that breaks its own annotation, plus whatever the
+  // parser could not make sense of at this line. The ring marks the row, the block under it says which.
+  const problems = [...(item.violation ? [item.violation] : []), ...item.errors];
+  const why = problems.length
+    ? `<div class="why${lines.length ? "" : " last"}${tail && !lines.length ? " tail" : ""}" style="--pad:${pad}">${problems.map((p) => `<div class="wline" title="${escape(p)}">${escape(explain(p).text)}</div>`).join("")}</div>`
+    : "";
+  const bad = problems.length ? " badrow" : "";
+  const attrs = problems.length ? ` data-problems="${escape(JSON.stringify(problems.map((p) => ({ zh: explain(p).text, en: p }))))}"` : "";
+  const blocks = `${why}${help}`;
+  const cont = lines.length || problems.length ? " cont" : "";
+  if (item.kind === "note") return `<div class="row note${end}${bad}"${attrs} style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>${blocks}`;
+  if (item.kind === "heading") return `<div class="row heading${end}${cont}${bad}"${jump}${attrs} style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>${blocks}`;
 
   const off = item.disabled ? "disabled" : "";
   let ctrl = "";
@@ -397,9 +487,12 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   const echo = other ? `<span class="hint" title="the box's number read in the other base">= ${escape(other)}</span>` : "";
   // The two readings describe the box, and a locked row has no box.
   const hint = lock ? "" : `${echo}${scaleNote}`;
+  // What the annotation allows only has to be read while someone is typing, so it waits for the box's focus.
+  // It sits left of the box, in the space the box already leaves, so the box never moves.
+  const limit = item.number?.limit && !lock ? `<span class="hint range">有效范围 ${escape(item.number.limit)}</span>` : "";
   // `ctl` marks a row that holds a widget, which is the row that needs a height all its own.
-  const cls = `${item.kind === "enable" ? "row ctl enable" : "row ctl"}${end}${cont}`;
-  return `<div class="${cls}"${id}${sect} style="--pad:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}</span></div>${help}${bad}`;
+  const cls = `${item.kind === "enable" ? "row ctl enable" : "row ctl"}${end}${cont}${bad}`;
+  return `<div class="${cls}"${id}${sect}${attrs} style="--pad:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${limit}${ctrl}</span></div>${blocks}`;
 }
 
 const MODAL_CSS = `
@@ -438,6 +531,7 @@ const CLIENT = `
   const apply = document.getElementById("apply");
   const revert = document.getElementById("revert");
   const startValues = new Map();
+  const problems = document.getElementById("problems");
 
   const inputOf = (id) => document.querySelector('[data-id="' + id + '"] [data-role]');
 
@@ -467,11 +561,68 @@ const CLIENT = `
     }
   }
 
+  // A row's problems: what the render found, plus whatever the core refused about a value typed since.
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const live = new Map();
+  const stored = (row) => {
+    try { return JSON.parse(row.getAttribute("data-problems") || "[]"); } catch { return []; }
+  };
+  const problemsOn = (row) => {
+    const all = stored(row).concat(live.get(row.dataset.id) || []);
+    return all.filter((p, i) => all.findIndex((q) => q.en === p.en) === i);
+  };
+  const problemRows = () => Array.from(document.querySelectorAll("[data-problems], [data-id]")).filter((row) => problemsOn(row).length);
+
+  // The ring marks a row and the block under it says which. The render already wrote both for what it
+  // found; what the core refuses about a typed value arrives later and is written the same way.
+  const blocksOf = (row) => {
+    const out = [];
+    for (let n = row.nextElementSibling; n && (n.classList.contains("why") || n.classList.contains("help")); n = n.nextElementSibling) out.push(n);
+    return out;
+  };
+  function repaintMarks() {
+    let total = 0;
+    for (const row of document.querySelectorAll("[data-problems], [data-id]")) {
+      const list = problemsOn(row);
+      total += list.length;
+      row.classList.toggle("badrow", list.length > 0);
+      const blocks = blocksOf(row);
+      const why = blocks.find((b) => b.classList.contains("why"));
+      const help = blocks.find((b) => b.classList.contains("help"));
+      if (!list.length) {
+        if (!why) continue;
+        why.remove();
+        // With its only block gone, the row has to draw its own closing line again.
+        row.classList.toggle("cont", blocks.length > 1);
+        continue;
+      }
+      const html = list.map((p) => '<div class="wline" title="' + esc(p.en) + '">' + esc(p.zh || p.en) + "</div>").join("");
+      if (why) {
+        why.innerHTML = html;
+        continue;
+      }
+      const block = document.createElement("div");
+      block.className = "why";
+      block.style.setProperty("--pad", row.style.getPropertyValue("--pad") || "7px");
+      block.innerHTML = html;
+      if (!help) block.classList.add("last");
+      if (row.classList.contains("tail")) block.classList.add("tail");
+      row.parentNode.insertBefore(block, help || row.nextSibling);
+      row.classList.add("cont");
+    }
+    if (problems) {
+      problems.hidden = total === 0;
+      problems.textContent = total + " 处错误";
+    }
+    paint();
+  }
+
   function paint() {
     const n = pending.size;
-    apply.disabled = n === 0;
+    // A value the core would turn down cannot reach the file, so the button that would send it stays shut.
+    apply.disabled = n === 0 || live.size > 0;
     apply.textContent = n === 0 ? "Apply" : "Apply " + n + " change" + (n === 1 ? "" : "s");
-    status.textContent = n === 0 ? "" : n + " change" + (n === 1 ? "" : "s") + " not written yet";
+    status.textContent = live.size ? live.size + " 处待写入的值会被拒绝" : n === 0 ? "" : n + " change" + (n === 1 ? "" : "s") + " not written yet";
 
     const counts = new Map();
     for (const id of pending.keys()) {
@@ -496,23 +647,30 @@ const CLIENT = `
     }, 200);
   }
 
+  // The core answers a typed value with a refusal; it lands as an icon on that row, and the count in the
+  // footer is the only place the number of them is written down.
   function showRejections(rejected) {
-    const why = new Map((rejected || []).map((r) => [r.id, r.reason]));
-    for (const row of document.querySelectorAll("[data-id]")) {
-      const slot = row.querySelector(".ctrl");
-      if (!slot) continue;
-      const mark = slot.querySelector(".badhint");
-      const reason = why.get(row.dataset.id);
-      if (!reason) { if (mark) mark.remove(); continue; }
-      if (mark) mark.textContent = reason;
-      else {
-        const span = document.createElement("span");
-        span.className = "badhint";
-        span.textContent = reason;
-        slot.insertBefore(span, slot.firstChild);
-      }
+    live.clear();
+    for (const one of rejected || []) {
+      const row = document.querySelector('[data-id="' + one.id + '"]');
+      if (!row) continue;
+      const list = live.get(row.dataset.id) || [];
+      list.push({ zh: one.note || one.reason, en: one.reason });
+      live.set(row.dataset.id, list);
     }
+    repaintMarks();
   }
+
+  if (problems) {
+    problems.addEventListener("click", () => {
+      const row = problemRows()[0];
+      if (!row) return;
+      row.scrollIntoView({ block: "center" });
+      row.classList.add("flash");
+      setTimeout(() => row.classList.remove("flash"), 1400);
+    });
+  }
+  repaintMarks();
 
   apply.addEventListener("click", () => {
     if (!vscode) return;
@@ -556,7 +714,6 @@ const CLIENT = `
   addEventListener("scroll", spy, { passive: true });
   spy();
 
-  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   let confirming = null;
   const CONFIRM_LIMIT = 12;
 
@@ -689,7 +846,9 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
     ? `<nav class="rail" id="rail">${rail.map((e) => `<a class="lvl${e.depth}" data-jump="${escape(e.anchor)}" href="#${escape(e.anchor)}" title="${escape(e.label)}"><span class="pend" data-pend-for="${escape(e.anchor)}"></span><span class="txt">${escape(e.label)}</span></a>`).join("")}</nav>`
     : "";
   const locked = model.items.filter((i) => i.readOnly && i.kind !== "note" && i.kind !== "heading").length;
-  const foot = `<div class="foot"><span class="status" id="status"></span><button class="ghost" id="revert">Revert</button><button id="apply" ${interactive ? "disabled" : ""}>Apply</button></div>`;
+  const faults = model.items.reduce((n, i) => n + (i.violation ? 1 : 0) + i.errors.length, 0);
+  // The count is the jump: one button in the footer's left slot, no separate "jump to" link.
+  const foot = `<div class="foot"><button class="prob" id="problems"${faults ? "" : " hidden"} title="跳到第一处">${faults} 处错误</button><span class="status" id="status"></span><button class="ghost" id="revert">Revert</button><button id="apply" ${interactive ? "disabled" : ""}>Apply</button></div>`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
 <style>${SKINS[variant]}${MODAL_CSS}</style></head>
