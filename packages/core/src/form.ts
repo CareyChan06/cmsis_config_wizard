@@ -206,14 +206,17 @@ const SKINS: Record<Skin, string> = {
     .head { position: sticky; top: 0; background: var(--vscode-editor-background, #1e1e1e); padding: 14px 0 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .head h1 { font-size: 18px; font-weight: 600; margin: 0; }
     .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
-    .row { padding: 7px 0 9px; position: relative; }
-    .row, .help, .bad { padding-left: var(--pad, 7px); }
+    .row { padding: 7px 0 9px var(--pad, 7px); position: relative; }
+    /* Indent a description by margin, not padding, so the line it carries starts at its text. */
+    .help, .bad { margin-left: var(--pad, 7px); }
     .row::after { content: ""; position: absolute; left: var(--pad, 7px); right: 0; bottom: 0; height: 1px; background: rgba(128,128,128,.16); }
+    /* A row that has a description or a warning reads as one block with it, so the line goes under that. */
+    .row.cont::after { background: transparent; }
     .row .label { font-weight: 500; }
     .row .ctrl { margin-top: 5px; min-height: 29px; display: flex; gap: 8px; align-items: center; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .heading { font-size: 15px; font-weight: 600; margin-top: 16px; }
-    .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin-top: 3px; }
+    .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin-top: 3px; padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; background: var(--vscode-input-background, #3c3c3c); color: inherit; border: 1px solid var(--vscode-input-border, transparent); }
     input[disabled], select[disabled] { opacity: .55; }
     .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); }
@@ -228,7 +231,7 @@ const SKINS: Record<Skin, string> = {
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); }
     .heading { scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
-    .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }
+    .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin-top: 3px; padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; justify-content: flex-end; padding: 12px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     button { font: inherit; padding: 5px 14px; background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
     button.ghost { background: var(--vscode-button-secondaryBackground, #3a3d41); }
@@ -252,10 +255,11 @@ const SKINS: Record<Skin, string> = {
     .rail a:hover { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-hoverBackground, rgba(128,128,128,.11)); }
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,.17)); }
     .sect { background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-widget-border, #3c3c3c); border-radius: var(--r); padding: 2px 7px 3px; margin: 10px 0; }
-    .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px; position: relative; border-radius: var(--r); }
-    .row, .help, .bad { padding-left: var(--pad, 7px); }
+    .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px 3px var(--pad, 7px); position: relative; border-radius: var(--r); }
     /* The divider starts where the row's text starts, so a nested block reads as a shorter stack. */
     .row::after { content: ""; position: absolute; left: var(--pad, 7px); right: 0; bottom: 0; height: 1px; background: rgba(128,128,128,.16); }
+    /* A row that has a description or a warning reads as one block with it, so the line goes under that. */
+    .row.cont::after { background: transparent; }
     .row .label { flex: 1 1 auto; min-width: 0; }
     .row .ctrl { flex: 0 1 auto; min-width: 220px; display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
     .row.ctl { align-items: center; box-sizing: border-box; min-height: 36px; }
@@ -265,11 +269,13 @@ const SKINS: Record<Skin, string> = {
     /* Whatever follows a section is its own card, so the row closing one needs no line. */
     .row.tail::after { background: transparent; }
     .enable .label { font-weight: 500; }
-    .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin: 1px 0 5px; }
+    .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin: 1px 0 4px var(--pad, 7px); padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
     .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
-    .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }
+    .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin: 1px 0 4px var(--pad, 7px); padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
+    /* A description closing a card needs no line of its own, and neither does one a warning follows. */
+    .help.tail, .bad.tail { margin-bottom: 5px; padding-bottom: 0; border-bottom: 0; }
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; border-radius: var(--r); background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #d4d4d4); border: 1px solid var(--vscode-input-border, transparent); }
     input[type=number]:not(:disabled), input[type=text]:not(:disabled) { border-color: var(--vscode-input-border, #454545); }
     input[disabled], select[disabled] { opacity: .5; }
@@ -277,6 +283,8 @@ const SKINS: Record<Skin, string> = {
     input[type=checkbox] { margin: 0; }
     .row.dirty { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, #0e639c); }
     .row.dirty::after { background: var(--vscode-focusBorder, #0e639c); }
+    /* The changed row's line now sits on whichever block closes it, which may be two steps down. */
+    .row.dirty + .help, .row.dirty + .bad, .row.dirty + .help + .bad { border-bottom-color: var(--vscode-focusBorder, #0e639c); }
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .foot .status { flex: 1 1 auto; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     button { font: inherit; padding: 5px 14px; border-radius: var(--r); background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
@@ -295,12 +303,12 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
     : "";
   const jump = link.anchor ? ` id="${link.anchor}"` : "";
   const sect = link.section ? ` data-section="${escape(link.section)}"` : "";
-  const help = item.help.length ? `<div class="help" style="--pad:${pad}">${item.help.map(escape).join("<br>")}</div>` : "";
-  const bad = item.violation ? `<div class="bad" style="--pad:${pad}">${escape(item.violation)}</div>` : "";
+  // A divider closes an item, so it belongs to the last block of that item: the warning if there is one, else the description.
+  const help = item.help.length ? `<div class="help${item.violation || tail ? " tail" : ""}" style="--pad:${pad}">${item.help.map(escape).join("<br>")}</div>` : "";
+  const bad = item.violation ? `<div class="bad${tail ? " tail" : ""}" style="--pad:${pad}">${escape(item.violation)}</div>` : "";
+  const cont = item.help.length || item.violation ? " cont" : "";
   if (item.kind === "note") return `<div class="row note${end}" style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>`;
-  // A title keeps the line under its own description; a bare title at the end of a section needs none.
-  const close = item.kind === "heading" && item.help.length ? "" : end;
-  if (item.kind === "heading") return `<div class="row heading${close}"${jump} style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>${help}`;
+  if (item.kind === "heading") return `<div class="row heading${end}${cont}"${jump} style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>${help}`;
 
   const off = item.disabled || item.readOnly ? "disabled" : "";
   let ctrl = "";
@@ -320,7 +328,7 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   const echo = item.valueHint ? `<span class="hint" title="what the file holds right now">= ${escape(item.valueHint)}</span>` : "";
   const hint = `${echo}${scaleNote}`;
   // `ctl` marks a row that holds a widget, which is the row that needs a height all its own.
-  const cls = `${item.kind === "enable" ? "row ctl enable" : "row ctl"}${end}`;
+  const cls = `${item.kind === "enable" ? "row ctl enable" : "row ctl"}${end}${cont}`;
   return `<div class="${cls}"${id}${sect} style="--pad:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
 }
 

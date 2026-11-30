@@ -191,5 +191,23 @@ test("each <h> block is framed as one card", () => {
   const html = renderFormHtml(buildForm(parsed), { interactive: true });
   assert.equal((html.match(/<div class="sect">/g) ?? []).length, 2, "one framed section per heading, never nested");
   assert.ok(html.indexOf(">Loose<") < html.indexOf('<div class="sect">'), "a row before any heading stays unframed");
-  assert.match(html, /<div class="row ctl tail"/, "the row closing a section is marked, so no line falls between it and its own description");
+  assert.match(html, /<div class="row ctl tail"/, "the row closing a section is marked, so nothing draws a line under it");
+});
+
+test("a divider closes an item, so it never falls between a row and its own description", () => {
+  const parsed = parseSource([
+    MARKER,
+    "// <h>Inputs",
+    "//   <o>X <0-9>", "//   <i>How many inputs.", "#define X 1",
+    "//   <o>Z <0-3>", "//   <i>Over its range.", "#define Z 9",
+    "//   <o>Y <0-9>", "#define Y 1",
+    "// </h>",
+    END,
+  ].join("\n"));
+  const html = renderFormHtml(buildForm(parsed), { interactive: true });
+  assert.equal((html.match(/class="row ctl cont"/g) ?? []).length, 2, "both rows with blocks below them hand the divider down");
+  assert.match(html, /<div class="help"/, "a description alone carries the line");
+  assert.match(html, /<div class="help tail"/, "a description a warning follows carries none");
+  assert.match(html, /<div class="bad"/, "the warning closes that item, so it carries the line");
+  assert.match(html, /\.row\.cont::after \{ background: transparent/, "and the row itself draws nothing");
 });
