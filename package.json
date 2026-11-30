@@ -1,0 +1,14 @@
+{
+  "name": "cmsis-config-wizard",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "check": "npm run check --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "corpus": "node packages/core/tools/corpus_report.mjs tools/.tmp/corpus.txt"
+  }
+}
