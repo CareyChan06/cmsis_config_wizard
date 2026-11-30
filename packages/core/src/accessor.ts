@@ -190,7 +190,9 @@ export function readControl(node: ControlNode | GroupNode): ControlReadout {
 
   const scale = scaleModifier(node);
   const itemValue = field ? fieldValue(literal.value, field) : literal.value;
-  const displayValue = field ? itemValue : toDisplay(literal.value, scale);
+  // The scale sits on top of the field: `<o.2..4> <1-8><#-1>` stores 2 and shows 3,
+  // which is the inverse of what planWrite does to a typed value.
+  const displayValue = toDisplay(itemValue, scale);
   const option = matchEnum(node, itemValue, literal.raw);
   const width = field ? field.width : Math.max(literal.syntax.digits.length * (literal.syntax.base === 16 ? 4 : literal.syntax.base === 2 ? 1 : 3.32), 1);
 

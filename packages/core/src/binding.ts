@@ -11,8 +11,8 @@ const LVALUE_RE = new RegExp(`^(${IDENT}(?:\\s*(?:\\.|->)\\s*${IDENT}|\\s*\\[[^\
 const DECL_RE = new RegExp(`^(${IDENT}(?:\\s+${IDENT})*)(?:\\s+|\\s*\\*+\\s*)(${IDENT})\\s*(?:\\[[^\\]]*\\]\\s*)?=\\s*(.+)$`);
 /** A whole statement that is one literal, which is how a command table element reads: `0xA0,`. */
 const BARE_RE = /^("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;]+)(\s*[,;])?$/;
-/** The first standalone integer in a statement: `if (t >= 20)` gives `20`. */
-const NUMBER_RE = /(?:^|[^\w.])((?:0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)[uUlL]{0,3})(?![\w.])/;
+/** Standalone integers in a statement: `if (t >= 20)` gives `20`, `_WDWORD(a, b)` gives both. */
+const NUMBER_RE = /(?:^|[^\w.])((?:0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)[uUlL]{0,3})(?![\w.])/g;
 
 export interface CodeSymbol {
   kind: TargetKind;
@@ -81,13 +81,39 @@ function blankQuoted(text: string): string {
   return out;
 }
 
-function firstInteger(code: string): { start: number; end: number; raw: string } | undefined {
-  const hit = NUMBER_RE.exec(blankQuoted(code));
-  if (!hit?.[1]) return undefined;
-  const start = hit.index + hit[0].length - hit[1].length;
-  const raw = code.slice(start, start + hit[1].length);
-  if (parseLiteral(raw).kind !== "integer") return undefined;
-  return { start, end: start + raw.length, raw };
+/** A value text that is exactly one quoted string, with a trailing `\` continuation ignored. */
+function soleString(text: string): { start: number; end: number; raw: string } | undefined {
+  const body = text.trimEnd().replace(/\\\s*$/, "").trim();
+  if (!/^"(?:\\.|[^"\\])*"$/.test(body)) return undefined;
+  const start = text.indexOf(body);
+  return { start, end: start + body.length, raw: body };
+}
+
+/**
+ * A define continued over several lines, where every line holds one quoted string, is a row of
+ * independent string parts: `<s0.8> <s1.16> <s2.4>` in the MDK USB config files each edit their
+ * own line, so they become one target per line instead of one unreadable multi-line value.
+ */
+function stringParts(segments: { line: number; offset: number; text: string }[]): { line: number; start: number; end: number; raw: string }[] | undefined {
+  const parts: { line: number; start: number; end: number; raw: string }[] = [];
+  for (const segment of segments) {
+    const found = soleString(segment.text);
+    if (!found) return undefined;
+    parts.push({ line: segment.line, start: segment.offset + found.start, end: segment.offset + found.end, raw: found.raw });
+  }
+  return parts.length > 1 ? parts : undefined;
+}
+
+function integersIn(code: string): { start: number; end: number; raw: string }[] {
+  const found: { start: number; end: number; raw: string }[] = [];
+  for (const hit of blankQuoted(code).matchAll(NUMBER_RE)) {
+    const raw = hit[1];
+    if (!raw) continue;
+    const start = hit.index + hit[0].length - raw.length;
+    if (parseLiteral(raw).kind !== "integer") continue;
+    found.push({ start, end: start + raw.length, raw: code.slice(start, start + raw.length) });
+  }
+  return found;
 }
 
 export interface ScanResult {
@@ -126,17 +152,21 @@ export function scan(lines: string[], from: number, to: number, bounded = true):
       let multiline = false;
       const startLine = i;
       let endLine = i;
+      let segments: { line: number; offset: number; text: string }[] | undefined;
       if (hasValue) {
         valueStart = nameCol + name.length + gap.length;
         valueEnd = valueStart + cleaned.length;
         valueRaw = cleaned.trim();
         if (needsContinuation(cleaned.trim())) {
           multiline = true;
+          segments = [{ line: i, offset: valueStart, text: cleaned }];
           let acc = cleaned;
           let j = i + 1;
           while (j < to) {
-            const next = stripTrailingComment((lines[j] ?? "").trim()).trim();
+            const raw = stripTrailingComment(lines[j] ?? "");
+            const next = raw.trim();
             acc += " " + next;
+            segments.push({ line: j, offset: 0, text: raw });
             endLine = j;
             j++;
             if (!next.endsWith("\\") && closesBrace(acc)) break;
@@ -145,16 +175,23 @@ export function scan(lines: string[], from: number, to: number, bounded = true):
           valueEnd = (lines[endLine] ?? "").length;
         }
       }
-      found.push({
-        kind: hasValue ? "define" : "bare-define",
-        name,
-        line: startLine,
-        endLine,
-        valueStart,
-        valueEnd,
-        valueRaw,
-        multiline,
-      });
+      const parts = segments ? stringParts(segments) : undefined;
+      if (parts) {
+        for (const part of parts) {
+          found.push({ kind: "define", name, line: part.line, endLine: part.line, valueStart: part.start, valueEnd: part.end, valueRaw: part.raw, multiline: false });
+        }
+      } else {
+        found.push({
+          kind: hasValue ? "define" : "bare-define",
+          name,
+          line: startLine,
+          endLine,
+          valueStart,
+          valueEnd,
+          valueRaw,
+          multiline,
+        });
+      }
       i = endLine;
       continue;
     }
@@ -209,10 +246,9 @@ export function scan(lines: string[], from: number, to: number, bounded = true):
         continue;
       }
     }
-    // The line is not itself a value, but a number on it is what uVision edits from here.
-    if (!bounded) continue;
-    const number = firstInteger(code);
-    if (number) {
+    // The line is not itself a value, but each number on it is one uVision can reach, which is
+    // how `<o1.20..31>` lands on the second argument of `_WDWORD(0xFFE00000, 0x010024A9)`.
+    for (const number of integersIn(code)) {
       found.push({
         kind: "literal",
         name: "",
@@ -224,7 +260,8 @@ export function scan(lines: string[], from: number, to: number, bounded = true):
         multiline: false,
       });
     }
-    // This line is the boundary either way: its number becomes the target, and a line without one
+    if (!bounded) continue;
+    // This line is the boundary either way: its numbers become the targets, and a line without one
     // leaves the annotation with nothing to modify.
     return { symbols: found, stop: { line: i, text: line.trim() || statement } };
   }

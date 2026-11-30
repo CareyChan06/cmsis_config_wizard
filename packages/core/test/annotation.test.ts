@@ -25,10 +25,13 @@ test("item tags", () => {
   assert.equal(parseTag("o2.4")?.skip, 2);
   assert.equal(parseTag("o2.4")?.bit, 4);
   assert.equal(parseTag("s.126")?.size, 126);
-  assert.equal(parseTag("s.126")?.part, undefined);
+  assert.equal(parseTag("s.126")?.skip, undefined);
   assert.equal(parseTag("s0.8")?.size, 8);
-  assert.equal(parseTag("s2.4")?.part, 2);
-  assert.equal(parseTag("s2.4")?.skip, undefined);
+  assert.equal(parseTag("s2.4")?.skip, 2);
+  assert.equal(parseTag("s2.4")?.size, 4);
+  assert.equal(parseTag("o1.20..31")?.skip, 1);
+  assert.equal(parseTag("o1.20..31")?.bitFrom, 20);
+  assert.equal(parseTag("o1.20..31")?.bitTo, 31);
   assert.equal(parseTag("a.16 PUBLIC_KEY")?.size, 16);
   assert.equal(parseTag("a.16 PUBLIC_KEY")?.identifier, "PUBLIC_KEY");
   assert.equal(parseTag("o MODIFY_THIS")?.identifier, "MODIFY_THIS");
@@ -60,6 +63,8 @@ test("enum, scale and format modifiers", () => {
   assert.equal(scale(mod("#*8")), "*8");
   assert.equal(scale(mod("#+1")), "+1");
   assert.equal(scale(mod("#-1")), "-1");
+  assert.equal(scale(mod("#/0x100000")), "/1048576");
+  assert.equal(scale(mod("#*0x10")), "*16");
   assert.equal(mod("f.h")?.kind, "format");
   assert.equal(mod("b"), undefined);
 });

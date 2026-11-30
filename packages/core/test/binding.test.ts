@@ -96,7 +96,16 @@ test("member and element assignments keep their whole path as the name", () => {
 
 test("control flow and calls are not mistaken for assignments", () => {
   const { symbols } = scan("for (i = 0; i < n; i++) {\nif (x == 2) return 0;\ninit(3);\n}\n");
-  assert.deepEqual(symbols, []);
+  assert.deepEqual(symbols.map((s) => s.name), ["", "", "", ""], "none of these lines has a named target");
+  assert.deepEqual(symbols.map((s) => s.valueRaw), ["0", "2", "0", "3"], "the numbers stay addressable as bare values");
+});
+
+test("a call line offers every one of its values as a target", () => {
+  const { symbols } = near("_WDWORD(0xFFE00000, 0x010024A9);   // EBI_CSR0: Flash\n");
+  assert.deepEqual(symbols.map((s) => [s.valueRaw, s.valueStart, s.valueEnd]), [
+    ["0xFFE00000", 8, 18],
+    ["0x010024A9", 20, 30],
+  ]);
 });
 
 test("preprocessor guards and braces are not code symbols", () => {

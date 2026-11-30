@@ -75,6 +75,22 @@ test("bit range controls edit only their own bits", () => {
   assert.equal(plan.raw, "0x0809");
 });
 
+test("a scale sits on top of an extracted bit field", () => {
+  const nws = one("// <o1.2..4>NWS <1-8><#-1>\n    _WDWORD(0xFFE00000, 0x010024A9);");
+  const nwsRead = readControl(nws);
+  assert.equal(nwsRead.itemValue, 2);
+  assert.equal(nwsRead.displayNumber, 3);
+  assert.equal(nwsRead.violation, undefined);
+
+  const ba = one("// <o1.20..31>BA <0x0-0xFFF00000:0x100000><#/0x100000>\n    _WDWORD(0xFFE00000, 0x010024A9);");
+  const baRead = readControl(ba);
+  assert.equal(ba.target.valueRaw, "0x010024A9", "the number in the tag picks the second value on the line");
+  assert.equal(baRead.itemValue, 0x10);
+  assert.equal(baRead.displayNumber, 0x01000000);
+  assert.equal(baRead.violation, undefined);
+  assert.equal(planWrite(ba, baRead.literal.raw, 0x05000000).raw, "0x050024A9");
+});
+
 test("scales convert display to code and report rounding loss", () => {
   const node = one("// <o>Stack size <64-4096:8><#/4>\n#define OS_STKSIZE 50");
   assert.equal(toDisplay(50, node.modifiers.find((m) => m.kind === "scale") as Extract<Modifier, { kind: "scale" }>), 200);

@@ -60,12 +60,20 @@ test("two edits covering one value are refused instead of silently merged", () =
   assert.throws(() => applyEdits(parsed, [a, b]), /cover the same value/);
 });
 
-test("targets without a writable single-line span report why instead of producing an edit", () => {
-  const parsed = parseSource([MARKER, "// <s.8>Vendor", '#define VEND "Keil" \\', '        "MSFT"', "// <q>NoValue", "#define FLAG", END].join("\n"));
-  const multiline = editValue(only(parsed, "VEND"), "ACME");
-  assert.ok("error" in multiline && /spans lines 3\.\.4/.test(multiline.error));
+test("a bare define still reports why it cannot be written", () => {
+  const parsed = parseSource([MARKER, "// <q>NoValue", "#define FLAG", END].join("\n"));
   const bare = editValue(only(parsed, "FLAG"), 1);
   assert.ok("error" in bare && bare.error === "#define without a value");
+});
+
+test("each line of a continued string define is written on its own", () => {
+  const parsed = parseSource([MARKER, "// <s0.8>Vendor", "// <s1.4>Product", '#define VEND "Keil" \\', '        "MSFT"', END].join("\n"));
+  const [vendor, product] = allControls(parsed);
+  const edits = [must(editValue(vendor as ControlNode, "ACME")), must(editValue(product as ControlNode, "AB"))];
+  assert.deepEqual(edits.map((e) => e.line), [3, 4]);
+  const text = applyEdits(parsed, edits).split("\n");
+  assert.equal(text[3], '#define VEND "ACME" \\');
+  assert.equal(text[4], '        "AB"');
 });
 
 test("an option list writes identifiers verbatim and keeps the current number syntax", () => {

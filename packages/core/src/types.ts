@@ -26,13 +26,13 @@ export interface Tag {
   letter: ItemLetter;
   closing: boolean;
   inverted: boolean;
+  /** Leading digits of the tag: which value of the following code line, counted from 0 (`<o2>` is the third). */
   skip: number | undefined;
   bit: number | undefined;
   bitFrom: number | undefined;
   bitTo: number | undefined;
+  /** Dotted number of `<s.126>` / `<a.4>`: a length limit, not a bit. */
   size: number | undefined;
-  /** Leading digits of `<s0.8>`: which part of a multi-line string define, not a symbol offset. */
-  part: number | undefined;
   identifier: string | undefined;
 }
 

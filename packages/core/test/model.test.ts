@@ -161,6 +161,31 @@ test("skip values offset the bound symbol", () => {
   assert.equal(controls(parseSource(src).nodes)[0]?.target.name, "MODIFY_THIS");
 });
 
+test("every value on a code line is addressable, so one line feeds many bit fields", () => {
+  const src = [
+    MARKER,
+    "// <e1.13> Enable Chip Select 0 (CSR0)",
+    "//   <o1.20..31> BA: Base Address <0x0-0xFFF00000:0x100000><#/0x100000>",
+    "//   <o1.7..8> PAGES: Page Size <0=> 1M Byte <1=> 4M Bytes",
+    "//       <i> Selects Active Bits in Base Address",
+    "//   </e>",
+    "    _WDWORD(0xFFE00000, 0x010024A9);   // EBI_CSR0: Flash",
+    ENDMARK,
+  ].join("\n");
+  const r = parseSource(src);
+  assert.equal(r.diagnostics.filter((d) => d.code === "unbound").length, 0);
+  assert.equal(r.diagnostics.filter((d) => d.code === "literal-token").length, 0, "the hex scale is a modifier, not title text");
+  const [group] = groups(r.nodes);
+  const [ba, pages] = controls(r.nodes);
+  assert.equal(group?.bit, 13);
+  for (const node of [group, ba, pages]) {
+    const target = node?.target;
+    assert.equal(target?.line, 6);
+    assert.equal((r.lines[6] ?? "").slice(target?.valueStart, target?.valueEnd), "0x010024A9", "the address argument is never a target");
+  }
+  assert.deepEqual([ba?.bitFrom, ba?.bitTo, pages?.bitFrom, pages?.bitTo], [20, 31, 7, 8]);
+});
+
 test("closing tags echo their heading text without polluting the parent title", () => {
   const src = [
     MARKER,
@@ -237,7 +262,7 @@ test("BOM is stripped and reported", () => {
   assert.equal(r.region?.markerLine, 0);
 });
 
-test("string parts of one multi-line define bind that define, not a later symbol", () => {
+test("each line of a continued string define is its own writable part", () => {
   const src = [
     MARKER,
     "// <h>Inquiry Data",
@@ -253,13 +278,20 @@ test("string parts of one multi-line define bind that define, not a later symbol
   ].join("\n");
   const r = parseSource(src);
   const strings = controls(r.nodes).filter((c) => c.letter === "s");
-  assert.equal(strings.length, 3);
-  for (const c of strings) {
-    assert.equal(c.target.line, 5);
-    assert.equal(c.target.endLine, 7);
-    assert.match(c.target.readOnlyReason ?? "", /spans lines 6\.\.8/);
-  }
-  assert.deepEqual(strings.map((c) => c.size), [8, 16, 4]);
+  assert.deepEqual(
+    strings.map((c) => ({
+      line: c.target.line,
+      value: c.target.valueRaw,
+      size: c.size,
+      slice: (r.lines[c.target.line ?? 0] ?? "").slice(c.target.valueStart, c.target.valueEnd),
+      readOnly: c.target.readOnlyReason,
+    })),
+    [
+      { line: 5, value: '"Keil    "', size: 8, slice: '"Keil    "', readOnly: undefined },
+      { line: 6, value: '"Disk LUN 2      "', size: 16, slice: '"Disk LUN 2      "', readOnly: undefined },
+      { line: 7, value: '"1.0 "', size: 4, slice: '"1.0 "', readOnly: undefined },
+    ],
+  );
 });
 
 test("an annotation line is read in any comment style, not only //", () => {

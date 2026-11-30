@@ -5,7 +5,7 @@ const ITEMS = new Set<ItemLetter>(["h", "e", "q", "o", "s", "a", "y", "n", "i", 
 const TAG_RE =
   /^(!?)([a-z])([0-9]*)(?:\.([0-9]+)|\.([0-9]+)\.\.([0-9]+))?(?:\s+([A-Za-z_][A-Za-z0-9_%]*))?$/;
 const CLOSING_RE = /^\/([a-z])(?:[0-9]*(?:\.[0-9]+)?)?$/;
-const SCALE_RE = /^#([*+\-/])([0-9]+(?:\.[0-9]+)?)$/;
+const SCALE_RE = /^#([*+\-/])((?:0[xX][0-9a-fA-F]+|[0-9]+)(?:\.[0-9]+)?)$/;
 const FORMAT_RE = /^f\.([dhob])$/;
 const TOKEN_RE = /<([^<>]*)>/g;
 
@@ -35,7 +35,7 @@ export function parseTag(inner: string): Tag | undefined {
   if (closing) {
     const letter = closing[1] as ItemLetter;
     if (!ITEMS.has(letter)) return undefined;
-    return { raw: `<${inner}>`, letter, closing: true, inverted: false, skip: undefined, bit: undefined, bitFrom: undefined, bitTo: undefined, size: undefined, part: undefined, identifier: undefined };
+    return { raw: `<${inner}>`, letter, closing: true, inverted: false, skip: undefined, bit: undefined, bitFrom: undefined, bitTo: undefined, size: undefined, identifier: undefined };
   }
   const m = TAG_RE.exec(inner);
   if (!m) return undefined;
@@ -43,10 +43,10 @@ export function parseTag(inner: string): Tag | undefined {
   if (!ITEMS.has(letter)) return undefined;
   const numeric = m[3] ? Number(m[3]) : undefined;
   const stringItem = letter === "s" || letter === "a";
-  // `<o2>` offsets to the 2nd following code symbol, but `<s2.4>` picks the 2nd
-  // part of one multi-line string define, so it must not offset the binding.
-  const skip = stringItem ? undefined : numeric;
-  const part = stringItem ? numeric : undefined;
+  // The leading number counts values in the following code line from 0, for every item letter:
+  // `<o2>` takes the third one, and `<s1.30>` the second, which is how the Keil Config.h example
+  // reaches `pw` instead of the `ID` define above it.
+  const skip = numeric;
   const single = m[4];
   const from = m[5];
   const to = m[6];
@@ -63,7 +63,6 @@ export function parseTag(inner: string): Tag | undefined {
     bitFrom: from !== undefined ? Number(from) : undefined,
     bitTo: to !== undefined ? Number(to) : undefined,
     size,
-    part,
     identifier: m[7],
   };
 }
@@ -80,7 +79,10 @@ function numberValue(raw: string): NumberValue | undefined {
 
 export function parseModifier(inner: string, raw: string): Modifier | undefined {
   const scale = SCALE_RE.exec(inner);
-  if (scale) return { kind: "scale", op: scale[1] as "+" | "-" | "*" | "/", operand: Number(scale[2]), raw };
+  if (scale) {
+    const operand = numberValue(scale[2] as string);
+    if (operand) return { kind: "scale", op: scale[1] as "+" | "-" | "*" | "/", operand: operand.value, raw };
+  }
 
   const format = FORMAT_RE.exec(inner);
   if (format) return { kind: "format", base: format[1] as "d" | "h" | "o" | "b", raw };
