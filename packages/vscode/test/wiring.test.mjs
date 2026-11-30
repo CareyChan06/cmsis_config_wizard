@@ -29,7 +29,7 @@ class WorkspaceEdit {
 
 /** Run the built extension against a stand-in for the VS Code host. */
 function withHost({ confirmAccepted = true, confirmCalls = [], saveResult = true, source = SOURCE } = {}) {
-  const calls = { applied: [], status: [], info: [], error: [], saved: 0, html: "", messageHandler: null };
+  const calls = { applied: [], status: [], info: [], error: [], saved: 0, html: "", messageHandler: null, panels: [], revealed: 0 };
   const document = {
     uri: { toString: () => "file:///tmp/wired.h" },
     fileName: "/tmp/wired.h",
@@ -56,29 +56,40 @@ function withHost({ confirmAccepted = true, confirmCalls = [], saveResult = true
     },
     window: {
       activeTextEditor: { document },
-      createWebviewPanel: () => ({
-        webview: {
-          set html(value) {
-            calls.html = value;
+      createWebviewPanel: () => {
+        const panel = {
+          webview: {
+            set html(value) {
+              calls.html = value;
+            },
+            get html() {
+              return calls.html;
+            },
+            onDidReceiveMessage: (handler) => {
+              calls.messageHandler = handler;
+              return { dispose() {} };
+            },
+            postMessage: (message) => {
+              if (message.command !== "confirm") return true;
+              confirmCalls.push(message);
+              if (confirmAccepted !== "silent") calls.messageHandler({ command: "confirm-answer", id: message.id, accepted: confirmAccepted });
+              return true;
+            },
           },
-          get html() {
-            return calls.html;
+          reveal() {
+            calls.revealed++;
           },
-          onDidReceiveMessage: (handler) => {
-            calls.messageHandler = handler;
+          onDidDispose: (handler) => {
+            panel.disposed = handler;
             return { dispose() {} };
           },
-          postMessage: (message) => {
-            if (message.command !== "confirm") return true;
-            confirmCalls.push(message);
-            if (confirmAccepted !== "silent") calls.messageHandler({ command: "confirm-answer", id: message.id, accepted: confirmAccepted });
-            return true;
+          dispose() {
+            panel.disposed?.();
           },
-        },
-        reveal() {},
-        onDidDispose: () => ({ dispose() {} }),
-        dispose() {},
-      }),
+        };
+        calls.panels.push(panel);
+        return panel;
+      },
       showInformationMessage: async (message) => calls.info.push(message),
       showErrorMessage: async (message) => calls.error.push(message),
       setStatusBarMessage: (message) => {
@@ -187,6 +198,18 @@ test("editing the file while the confirmation is open drops the write instead of
   await pending;
   assert.equal(calls.applied.length, 0, "the re-render cancelled the confirmation");
   assert.equal(calls.saved, 0);
+});
+
+test("opening the wizard twice on one file reveals the same panel instead of stacking another", async () => {
+  const { calls } = withHost();
+  await calls.command();
+  await calls.command();
+  assert.equal(calls.panels.length, 1, "one file owns at most one wizard panel");
+  assert.equal(calls.revealed, 2);
+
+  calls.panels[0].dispose();
+  await calls.command();
+  assert.equal(calls.panels.length, 2, "a closed panel is replaced when the command runs again");
 });
 
 test("a save that the editor refuses is reported instead of claimed as written", async () => {

@@ -41,6 +41,9 @@ async function writeBack(doc: TextDocument, plan: ChangePlan): Promise<boolean> 
   return true;
 }
 
+/** One panel per document: reopening the wizard on the same file reveals it instead of stacking another. */
+const panels = new Map<string, WizardPanel>();
+
 class WizardPanel {
   private readonly panel: WebviewPanel;
   private readonly subscriptions: Disposable[] = [];
@@ -56,6 +59,7 @@ class WizardPanel {
     this.subscriptions.push(
       this.panel.webview.onDidReceiveMessage((message) => this.onMessage(message)),
       this.panel.onDidDispose(() => {
+        panels.delete(this.doc.uri.toString());
         this.cancelConfirm();
         for (const s of this.subscriptions) s.dispose();
       }),
@@ -68,8 +72,25 @@ class WizardPanel {
   }
 
   static open(doc: TextDocument): void {
+    const key = doc.uri.toString();
+    const existing = panels.get(key);
+    if (existing?.owns(doc)) {
+      existing.panel.reveal(ViewColumn.Active);
+      return;
+    }
+    // The same file closed and reopened hands back a different buffer, so the old panel goes with it.
+    existing?.dispose();
     const panel = new WizardPanel(doc);
+    panels.set(key, panel);
     panel.panel.reveal(ViewColumn.Active);
+  }
+
+  owns(doc: TextDocument): boolean {
+    return this.doc === doc;
+  }
+
+  dispose(): void {
+    this.panel.dispose();
   }
 
   /** A re-render replaces the webview document, which destroys an open confirmation. */
