@@ -108,6 +108,8 @@ export function parseSource(text: string): ParsedSource {
       letter: tag.letter as "h" | "e" | "c",
       inverted: tag.inverted,
       bit: tag.bit,
+      bitFrom: tag.bitFrom,
+      bitTo: tag.bitTo,
       title: "",
       tooltips: [],
       defaultValue: undefined,

@@ -79,6 +79,8 @@ export interface GroupNode {
   letter: "h" | "e" | "c";
   inverted: boolean;
   bit: number | undefined;
+  bitFrom: number | undefined;
+  bitTo: number | undefined;
   title: string;
   tooltips: string[];
   defaultValue: string | undefined;

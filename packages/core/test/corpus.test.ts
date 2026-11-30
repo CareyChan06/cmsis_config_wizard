@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-import { parseSource, walk } from "../src/index.ts";
+import { parseSource, planWrite, readControl, walk } from "../src/index.ts";
 
 const LIST = new URL("../../../tools/.tmp/corpus.txt", import.meta.url);
 
@@ -21,6 +21,9 @@ test("every annotated header in the local Keil pack corpus parses", async (t) =>
   let controls = 0;
   let failures = 0;
   let spanErrors = 0;
+  let readable = 0;
+  let roundTrips = 0;
+  let roundTripErrors = 0;
   for (const file of files) {
     let text: string;
     try {
@@ -31,6 +34,18 @@ test("every annotated header in the local Keil pack corpus parses", async (t) =>
     const r = parseSource(text);
     if (!r.region) failures++;
     walk(r.nodes, (node) => {
+      if (node.kind === "group" && !node.target) return;
+      if (node.kind !== "text") {
+        const ro = readControl(node);
+        if (ro.readOnly === undefined) readable++;
+        const t = node.target;
+        const item = ro.itemValue;
+        const scaled = node.kind === "control" && node.modifiers.some((m) => m.kind === "scale");
+        if (!scaled && ro.readOnly === undefined && item !== undefined && ro.literal.kind === "integer" && t && t.endLine === t.line && t.valueRaw !== undefined && node.bit === undefined && node.bitFrom === undefined) {
+          roundTrips++;
+          if (planWrite(node, t.valueRaw, item).raw !== t.valueRaw) roundTripErrors++;
+        }
+      }
       if (node.kind !== "control") return;
       controls++;
       if (node.target.kind === "unbound") return;
@@ -45,4 +60,7 @@ test("every annotated header in the local Keil pack corpus parses", async (t) =>
   assert.equal(failures, 0, "every corpus file must contain a wizard region");
   assert.ok(controls > 50000, `expected a large control count, got ${controls}`);
   assert.ok(bound / controls > 0.97, `only ${bound}/${controls} controls bound to a code symbol`);
+  assert.ok(roundTrips > 20000, `expected a large integer round-trip population, got ${roundTrips}`);
+  assert.equal(roundTripErrors, 0, "rewriting a control with the value it already holds must reproduce the original text");
+  assert.ok(readable > 60000, `only ${readable} bound controls expose an editable value`);
 });
