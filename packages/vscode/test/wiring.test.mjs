@@ -28,7 +28,7 @@ class WorkspaceEdit {
 }
 
 /** Run the built extension against a stand-in for the VS Code host. */
-function withHost({ confirmAnswer = "应用", confirmCalls = [], source = SOURCE } = {}) {
+function withHost({ confirmAnswer = "应用", confirmCalls = [], saveResult = true, source = SOURCE } = {}) {
   const calls = { applied: [], status: [], info: [], error: [], saved: 0, html: "", messageHandler: null };
   const document = {
     uri: { toString: () => "file:///tmp/wired.h" },
@@ -36,7 +36,7 @@ function withHost({ confirmAnswer = "应用", confirmCalls = [], source = SOURCE
     getText: () => source,
     save: async () => {
       calls.saved++;
-      return true;
+      return saveResult;
     },
   };
 
@@ -156,4 +156,13 @@ test("a file without a wizard region says so instead of opening a panel", async 
   await calls.command();
   assert.equal(calls.html, "", "no webview content was produced");
   assert.match(calls.info[0] ?? "", /没有 Configuration Wizard 区域/);
+});
+
+test("a save that the editor refuses is reported instead of claimed as written", async () => {
+  const { calls } = withHost({ saveResult: false });
+  await calls.command();
+  await calls.messageHandler({ command: "apply", changes: [{ id: "3:STACK", value: 512 }] });
+  assert.equal(calls.applied.length, 1, "the buffer edit still happens");
+  assert.match(calls.status[0] ?? "", /未保存/);
+  assert.doesNotMatch(calls.status[0] ?? "", /已写回/);
 });

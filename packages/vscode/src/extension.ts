@@ -48,7 +48,18 @@ async function writeBack(doc: TextDocument, plan: ChangePlan): Promise<boolean> 
     window.showErrorMessage("向导写回被取消。");
     return false;
   }
-  await doc.save();
+  const count = plan.edits.length;
+  let saved = false;
+  try {
+    saved = await doc.save();
+  } catch {
+    saved = false;
+  }
+  // A read-only pack file is common, and VS Code reports the save failure itself.
+  window.setStatusBarMessage(
+    saved ? `Configuration Wizard：已写回 ${count} 处` : `Configuration Wizard：${count} 处只改到编辑器，文件未保存（只读？）`,
+    saved ? 6000 : 12000,
+  );
   return true;
 }
 
@@ -108,7 +119,6 @@ class WizardPanel {
     const ok = await writeBack(this.doc, plan);
     this.applying = false;
     if (!ok) return;
-    window.setStatusBarMessage(`Configuration Wizard：已写回 ${plan.edits.length} 处`, 6000);
     this.render();
   }
 }
