@@ -120,10 +120,37 @@ function parseRangeBounds(inner: string): { syntax: "legacy" | "new"; min: Numbe
   return undefined;
 }
 
-export function isAnnotationLine(line: string): boolean {
-  return /^\s*\/\//.test(line);
+export interface CommentState {
+  inBlock: boolean;
 }
 
-export function annotationContent(line: string): string {
-  return line.replace(/^\s*\/\/+\s?/, "");
+/**
+ * Comment text carried by a line. `whole` is false when code resumes after the comment closes,
+ * which is the case the annotation grammar does not accept.
+ */
+export function readComment(line: string, state: CommentState): { text: string; whole: boolean } | undefined {
+  // Only a line that opens with /* starts a block, so a /* inside code or a string literal never moves the state.
+  const opening = /^\s*\/\*/.test(line);
+  if (!state.inBlock && !opening) {
+    return /^\s*\/\//.test(line) ? { text: line.replace(/^\s*\/\/+\s?/, ""), whole: true } : undefined;
+  }
+  const body = opening ? line.slice(line.indexOf("/*") + 2) : line.replace(/^[\t ]*\*?[\t ]?/, "");
+  const close = body.indexOf("*/");
+  if (close < 0) {
+    state.inBlock = true;
+    return { text: body, whole: true };
+  }
+  state.inBlock = false;
+  return { text: body.slice(0, close), whole: body.slice(close + 2).trim().length === 0 };
+}
+
+/** The comment text of every wholly-comment line in [from,to); undefined where the line holds code. */
+export function commentTexts(lines: string[], from: number, to: number): (string | undefined)[] {
+  const state: CommentState = { inBlock: false };
+  const texts: (string | undefined)[] = [];
+  for (let i = from; i < to; i++) {
+    const found = readComment(lines[i] ?? "", state);
+    texts.push(found?.whole ? found.text : undefined);
+  }
+  return texts;
 }

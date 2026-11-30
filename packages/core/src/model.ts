@@ -1,4 +1,4 @@
-import { annotationContent, isAnnotationLine, parseModifier, parseTag, tokenize } from "./annotation.ts";
+import { commentTexts, parseModifier, parseTag, tokenize } from "./annotation.ts";
 import { bindByOffset, toTarget } from "./binding.ts";
 import type { Annotation, ControlNode, Diagnostic, GroupNode, Modifier, Node, ParsedSource, Region, Tag, TextNode } from "./types.ts";
 
@@ -165,11 +165,12 @@ export function parseSource(text: string): ParsedSource {
     owner = stack[stack.length - 1];
   };
 
+  // The scan starts at the top of the file because a block comment may already be open at the marker line.
+  const comments = commentTexts(lines, 0, lastLine + 1);
+
   for (let i = firstLine; i <= lastLine; i++) {
-    const line = lines[i] as string;
-    if (!isAnnotationLine(line)) continue;
-    const content = annotationContent(line);
-    if (!content.includes("<")) continue;
+    const content = comments[i];
+    if (content === undefined || !content.includes("<")) continue;
     const { tokens, gaps } = tokenize(content);
     sink = pendingEnum ? sink : "title";
     dropText = false;

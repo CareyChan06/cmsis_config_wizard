@@ -261,3 +261,44 @@ test("string parts of one multi-line define bind that define, not a later symbol
   }
   assert.deepEqual(strings.map((c) => c.size), [8, 16, 4]);
 });
+
+test("an annotation line is read in any comment style, not only //", () => {
+  const src = [
+    "/* <<< Use Configuration Wizard in Context Menu >>> */",
+    "/* <h>Board */",
+    "/*   <o>Tick <1-100> */",
+    "#define TICK 10",
+    "/*   <q>Beep */",
+    "#define BEEP 0",
+    "/* </h> */",
+    "/* <<< end of configuration section >>> */",
+  ].join("\n");
+  const rows = controls(parseSource(src).nodes);
+  assert.deepEqual(rows.map((c) => c.title), ["Tick", "Beep"]);
+  assert.equal(rows[0]?.target.name, "TICK");
+  assert.equal(rows[0]?.target.line, 3);
+});
+
+test("items written inside one multi-line block comment stay items", () => {
+  const src = [
+    "/*",
+    " * <<< Use Configuration Wizard in Context Menu >>>",
+    " * <h>Clock",
+    " *   <o>Frequency <1-100>",
+    " */",
+    "#define CLK_FREQ 12",
+    "/* </h> */",
+    ENDMARK,
+  ].join("\n");
+  const parsed = parseSource(src);
+  const rows = controls(parsed.nodes);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.title, "Frequency");
+  assert.equal(rows[0]?.target.name, "CLK_FREQ");
+  assert.equal(parsed.diagnostics.filter((d) => d.code === "unbound").length, 0);
+});
+
+test("an annotation glued to the end of a code line is not an annotation", () => {
+  const rows = controls(parseSource([MARKER, "#define MODE 1 /* <o>Mode <0-3> */", ENDMARK].join("\n")).nodes);
+  assert.equal(rows.length, 0);
+});

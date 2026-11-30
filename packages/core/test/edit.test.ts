@@ -104,3 +104,9 @@ test("one pass can rewrite several controls in the same file", () => {
   const b = must(editValue(only(parsed, "TWO"), 0x20));
   assert.equal(applyEdits(parsed, [b, a]), [MARKER, "// <q>One", "#define ONE 0", "// <o>Two", "#define TWO 0x20", END].join("\n"));
 });
+
+test("an annotation in a block comment writes back the same bytes", () => {
+  const fence = (text: string): string => `/* <<< ${text} >>> */`;
+  const parsed = parseSource([fence("Use Configuration Wizard in Context Menu"), "/* <o>Stack size <0-1024> */", "#define STACK     0x0400U   // bytes", fence("end of configuration section")].join("\n"));
+  assert.equal(applyEdits(parsed, [must(editValue(only(parsed, "STACK"), 0x200))]), [fence("Use Configuration Wizard in Context Menu"), "/* <o>Stack size <0-1024> */", "#define STACK     0x0200U   // bytes", fence("end of configuration section")].join("\n"));
+});

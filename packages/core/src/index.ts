@@ -1,6 +1,6 @@
 export type * from "./types.ts";
 export { END_MARKER, parseSource, splitLines, START_MARKER } from "./model.ts";
-export { isAnnotationLine, parseModifier, parseTag, tokenize } from "./annotation.ts";
+export { commentTexts, parseModifier, parseTag, readComment, tokenize } from "./annotation.ts";
 export { scanSymbols } from "./binding.ts";
 export { formatInteger, parseLiteral, parseNumber } from "./values.ts";
 export type { IntegerSyntax, Literal } from "./values.ts";

@@ -1,5 +1,5 @@
 import type { Target, TargetKind } from "./types.ts";
-import { isAnnotationLine } from "./annotation.ts";
+import { commentTexts } from "./annotation.ts";
 
 const DIRECTIVE_RE = /^#\s*(if|ifdef|ifndef|else|elif|endif|include|undef|pragma|error|warning|line|import|embed)\b/;
 const DEFINE_RE = /^#\s*define\s+([A-Za-z_][A-Za-z0-9_%]*)([ \t]*)([^\r\n]*)$/;
@@ -20,10 +20,12 @@ export interface CodeSymbol {
   multiline: boolean;
 }
 
-function isSkippable(line: string): boolean {
+const COMMENT_START_RE = /^\s*(?:\/\/|\/\*|\*)/;
+
+function isSkippable(line: string, isComment: boolean): boolean {
   const t = line.trim();
   if (!t) return true;
-  if (isAnnotationLine(line)) return true;
+  if (isComment || COMMENT_START_RE.test(line)) return true;
   if (DIRECTIVE_RE.test(t)) return true;
   if (/^[{}];?$/.test(t)) return true;
   return false;
@@ -54,9 +56,10 @@ function stripTrailingComment(text: string): string {
 
 export function scanSymbols(lines: string[], from: number, to: number): CodeSymbol[] {
   const found: CodeSymbol[] = [];
+  const comments = commentTexts(lines, from, to);
   for (let i = from; i < to; i++) {
     const line = lines[i] ?? "";
-    if (isSkippable(line)) continue;
+    if (isSkippable(line, comments[i - from] !== undefined)) continue;
     const trimmed = line.trim();
     const define = DEFINE_RE.exec(trimmed);
     if (define) {
@@ -159,7 +162,7 @@ function guardInfo(lines: string[], defineLine: number): { guarded: boolean; gua
   let guardStart: number | undefined;
   for (let i = defineLine - 1; i >= 0; i--) {
     const line = lines[i] ?? "";
-    if (isSkippable(line) && !/^\s*#\s*(if|ifdef|ifndef)/.test(line.trim())) continue;
+    if (isSkippable(line, false) && !/^\s*#\s*(if|ifdef|ifndef)/.test(line.trim())) continue;
     if (/^\s*#\s*(if|ifdef|ifndef)/.test(line.trim())) guardStart = i;
     break;
   }

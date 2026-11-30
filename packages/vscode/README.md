@@ -7,13 +7,19 @@
 - 命令面板：`Configuration Wizard: 打开当前文件的向导`
 - C/C++ 编辑器的标题栏按钮，或编辑器右键菜单
 
-只认这两种围栏：
+围栏认的是 `<<< … >>>` 本身，不管注释写法；围栏里的注解行同样不挑注释风格：
 
 ```c
-// <<< Use Configuration Wizard in Context Menu >>>
-...
+/*==================== <<< Use Configuration Wizard in Context Menu >>> ====================*/
+/* <o>Stack size <0-1024> */
+/*
+ * <h>Board
+ *   <o>Tick <1-100>
+ */
 // <<< end of configuration section >>>
 ```
+
+注解要独占一行：写在代码行尾的 `#define MODE 1 /* <o>Mode <0-3> */` 不算注解。
 
 ## 表单
 
