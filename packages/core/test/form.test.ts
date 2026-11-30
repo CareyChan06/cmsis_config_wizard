@@ -85,3 +85,45 @@ test("fields of one define changed in the same batch become one write, not two c
   assert.equal(plan.edits[0]?.text, "0b00011001", "neither field may clobber the other");
   assert.equal(plan.edits[0]?.original, "0b00000000");
 });
+
+test("items sharing one annotation line are separate rows and compose into one write", () => {
+  const parsed = parseSource([MARKER, "// <q.0> Ir <q.1> Is <q.2> Isd", "#define MASK 0x03FC0000U", END].join("\n"));
+  const rows = buildForm(parsed).items.filter((i) => i.name === "MASK");
+  assert.deepEqual(rows.map((i) => i.label), ["Ir", "Is", "Isd"]);
+  assert.equal(new Set(rows.map((i) => i.id)).size, 3, "every item on the line needs its own row id");
+
+  const plan = planChanges(parsed, [{ id: (rows[0] as FormItem).id, value: true }, { id: (rows[1] as FormItem).id, value: true }]);
+  assert.deepEqual(plan.rejected, []);
+  assert.equal(plan.edits.length, 1);
+  assert.equal(plan.edits[0]?.text, "0x03FC0003U", "the two checked bits, not whichever row won the id");
+});
+
+test("bit tags lead the row in one shared gutter so the labels line up", () => {
+  const parsed = parseSource([MARKER, "// <o.3> three <0-9>", "#define A 3", "// <o.10..13> wide <0-9>", "#define B 3", END].join("\n"));
+  const html = renderFormHtml(buildForm(parsed), { interactive: true });
+  const gutters = [...html.matchAll(/class="bitcol" style="flex-basis:(\d+)ch/g)].map((m) => Number(m[1]));
+  assert.equal(gutters.length, 2, "both rows carry a gutter");
+  assert.equal(gutters[0], gutters[1], "one width for the whole form");
+  assert.ok(html.includes(">[bit 3]<") && html.includes(">[bits 10..13]<"));
+});
+
+test("a form long enough to scroll gets a section rail, a short one does not", () => {
+  const long: string[] = [MARKER];
+  for (let s = 0; s < 4; s++) {
+    long.push(`// <h>Section ${s}`);
+    for (let i = 0; i < 12; i++) long.push(`//   <o>Value ${s}-${i} <0-99>`, `#define V${s}_${i} ${i}`);
+    long.push("// </h>");
+  }
+  long.push(END);
+  const html = renderFormHtml(buildForm(parseSource(long.join("\n"))), { interactive: true });
+
+  assert.match(html, /<nav class="rail" id="rail">/);
+  assert.match(html, /<a class="lvl0" data-jump="(sec-\d+)" href="#\1" title="Section 0"><span class="pend" data-pend-for="\1"><\/span><span class="txt">Section 0<\/span><\/a>/);
+  assert.match(html, /<div class="row heading" id="sec-0"/);
+  assert.equal((html.match(/data-section="sec-0"/g) ?? []).length, 12, "the twelve rows under the first heading point back at it");
+  assert.equal((html.match(/data-section=/g) ?? []).length, 48, "every control row belongs to a section");
+
+  const short = renderFormHtml(buildForm(parseSource([MARKER, "// <h>One", "//   <o>A <0-9>", "#define A 1", "// </h>", END].join("\n"))), { interactive: true });
+  assert.ok(!short.includes('class="rail"'), "a form that fits a screen needs no rail");
+  assert.ok(!short.includes("data-pend-for="));
+});

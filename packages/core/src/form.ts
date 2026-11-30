@@ -3,8 +3,9 @@ import { editWrites, valueSpanKey } from "./edit.ts";
 import type { FileEdit, WriteIntent } from "./edit.ts";
 import type { ControlNode, Diagnostic, GroupNode, Node, ParsedSource } from "./types.ts";
 
-export const controlId = (node: ControlNode): string => `${node.line}:${node.target.name}`;
-export const groupId = (node: GroupNode): string => `${node.line}:${node.target?.name ?? node.letter}`;
+/** Row identity: one annotation line can hold several items bound to the same symbol. */
+export const controlId = (node: ControlNode): string => `${node.line}:${node.column}:${node.target.name}`;
+export const groupId = (node: GroupNode): string => `${node.line}:${node.column}:${node.target?.name ?? node.letter}`;
 
 export interface FormOption {
   text: string;
@@ -168,6 +169,17 @@ const SKINS: Record<Skin, string> = {
     input[type=number], input[type=text], select { font: inherit; padding: 3px 6px; border: 1px solid #b9b9b9; background: #fff; }
     input[disabled], select[disabled] { background: #ededed; color: #7a7a7a; }
     .ro { color: #7a7a7a; }
+    .bitcol { flex: 0 0 60px; color: #5a5a5a; font-size: 12px; font-family: Consolas, monospace; }
+    .layout { display: flex; gap: 16px; align-items: flex-start; }
+    .main { flex: 1 1 auto; min-width: 0; }
+    .rail { position: sticky; top: 8px; flex: 0 0 150px; max-height: 90vh; overflow: auto; font-size: 12px; border-left: 1px solid #dcdcdc; padding-left: 8px; }
+    .rail a { display: flex; align-items: baseline; gap: 6px; color: #5a5a5a; text-decoration: none; padding: 2px 0; line-height: 20px; }
+    .rail a .pend { flex: 0 0 12px; text-align: right; color: #0a64b4; font-variant-numeric: tabular-nums; }
+    .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rail a.lvl1 .txt { padding-left: 10px; }
+    .rail a:hover { color: #101010; text-decoration: underline; }
+    .rail a.active { color: #101010; font-weight: 600; }
+    .heading { scroll-margin-top: 8px; }
     .note { color: #5a5a5a; font-style: italic; }
     .bad { color: #b00000; font-size: 12px; }
     .foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid #dcdcdc; background: #f7f7f7; }
@@ -187,6 +199,17 @@ const SKINS: Record<Skin, string> = {
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; background: var(--vscode-input-background, #3c3c3c); color: inherit; border: 1px solid var(--vscode-input-border, transparent); }
     input[disabled], select[disabled] { opacity: .55; }
     .ro { color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .bitcol { display: inline-block; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; font-family: var(--vscode-editor-font-family, monospace); }
+    .layout { display: flex; gap: 20px; align-items: flex-start; }
+    .main { flex: 1 1 auto; min-width: 0; }
+    .rail { position: sticky; top: calc(var(--head-h, 62px) + 10px); flex: 0 0 168px; max-height: calc(100vh - var(--head-h, 62px) - 64px); overflow: auto; font-size: 12px; padding-left: 10px; border-left: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .rail a { display: flex; align-items: baseline; gap: 6px; color: var(--vscode-descriptionForeground, #9d9d9d); text-decoration: none; padding: 2px 0; line-height: 20px; }
+    .rail a .pend { flex: 0 0 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
+    .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rail a.lvl1 .txt { padding-left: 11px; }
+    .rail a:hover { color: var(--vscode-textLink-foreground, #3794ff); text-decoration: underline; }
+    .rail a.active { color: var(--vscode-foreground, #d4d4d4); }
+    .heading { scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
     .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; justify-content: flex-end; padding: 12px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
@@ -200,13 +223,23 @@ const SKINS: Record<Skin, string> = {
     .head h1 { font-size: 17px; font-weight: 600; margin: 0 0 2px; }
     .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     .body { padding-top: 4px; }
+    .layout { display: flex; gap: 20px; align-items: flex-start; }
+    .main { flex: 1 1 auto; min-width: 0; }
+    .rail { position: sticky; top: calc(var(--head-h, 62px) + 10px); flex: 0 0 168px; max-height: calc(100vh - var(--head-h, 62px) - 64px); overflow: auto; font-size: 12px; padding: 2px 0 2px 10px; border-left: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .rail a { display: flex; align-items: baseline; gap: 6px; color: var(--vscode-descriptionForeground, #9d9d9d); text-decoration: none; padding: 2px 0; line-height: 20px; }
+    .rail a .pend { flex: 0 0 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
+    .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rail a.lvl1 .txt { padding-left: 11px; }
+    .rail a:hover { color: var(--vscode-textLink-foreground, #3794ff); text-decoration: underline; }
+    .rail a.active { color: var(--vscode-foreground, #d4d4d4); }
     .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 0; border-bottom: 1px solid rgba(128,128,128,.10); }
     .row .label { flex: 1 1 auto; }
     .row .ctrl { flex: 0 0 220px; display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
-    .heading { font-size: 14px; font-weight: 600; margin-top: 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .heading { font-size: 14px; font-weight: 600; margin-top: 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
     .enable .label { font-weight: 500; }
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin: 1px 0 5px; }
-    .bits, .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
+    .bitcol { flex: 0 0 60px; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; font-family: var(--vscode-editor-font-family, monospace); }
+    .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
     .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }
     input[type=number], input[type=text], select { font: inherit; padding: 3px 7px; background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #d4d4d4); border: 1px solid var(--vscode-input-border, transparent); }
@@ -221,17 +254,21 @@ const SKINS: Record<Skin, string> = {
   `,
 };
 
-function rowHtml(item: FormItem, interactive: boolean): string {
+function rowHtml(item: FormItem, interactive: boolean, gutterWidth: number | undefined, link: { anchor?: string; section?: string }): string {
   const pad = item.depth * 18;
   const id = interactive
     ? ` data-id="${escape(item.id)}"${item.parents.length ? ` data-parents="${escape(item.parents.join(" "))}"` : ""}${item.readOnly ? ' data-locked="1"' : ""}`
     : "";
+  const jump = link.anchor ? ` id="${link.anchor}"` : "";
+  const sect = link.section ? ` data-section="${escape(link.section)}"` : "";
   const help = item.help.length ? `<div class="help" style="padding-left:${pad}px">${item.help.map(escape).join("<br>")}</div>` : "";
   const bad = item.violation ? `<div class="bad" style="padding-left:${pad}px">${escape(item.violation)}</div>` : "";
   if (item.kind === "note") return `<div class="row note" style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span></div>`;
-  if (item.kind === "heading") return `<div class="row heading" style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span></div>${help}`;
+  if (item.kind === "heading") return `<div class="row heading"${jump} style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span></div>${help}`;
 
-  const bits = item.bitLabel ? `<span class="bits">${escape(item.bitLabel)}</span>` : "";
+  const gutter = gutterWidth
+    ? `<span class="bitcol" style="flex-basis:${gutterWidth}ch;width:${gutterWidth}ch">${item.bitLabel ? `[${escape(item.bitLabel)}]` : ""}</span>`
+    : "";
   const off = item.disabled || item.readOnly ? "disabled" : "";
   let ctrl = "";
   if (item.checked !== undefined) {
@@ -248,7 +285,7 @@ function rowHtml(item: FormItem, interactive: boolean): string {
   const why = item.readOnly ? `<span class="ro" title="${escape(item.readOnly)}">locked</span>` : "";
   const hint = item.number?.scale ? `<span class="hint" title="stored as value ${escape(item.number.scale)}">/ ${escape(item.number.scale)}</span>` : "";
   const cls = item.kind === "enable" ? "row enable" : "row";
-  return `<div class="${cls}"${id} style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span><span class="ctrl">${ctrl}${bits}${hint}${why}</span></div>${help}${bad}`;
+  return `<div class="${cls}"${id}${sect} style="padding-left:${pad}px">${gutter}<span class="label">${escape(item.label)}</span><span class="ctrl">${ctrl}${hint}${why}</span></div>${help}${bad}`;
 }
 
 const CLIENT = `
@@ -292,6 +329,17 @@ const CLIENT = `
     apply.disabled = n === 0;
     apply.textContent = n === 0 ? "Apply" : "Apply " + n + " change" + (n === 1 ? "" : "s");
     status.textContent = n === 0 ? "" : n + " change" + (n === 1 ? "" : "s") + " not written yet";
+
+    const counts = new Map();
+    for (const id of pending.keys()) {
+      const row = document.querySelector('[data-id="' + id + '"]');
+      const section = row ? row.dataset.section : undefined;
+      if (section) counts.set(section, (counts.get(section) || 0) + 1);
+    }
+    for (const badge of document.querySelectorAll("[data-pend-for]")) {
+      const k = counts.get(badge.dataset.pendFor) || 0;
+      badge.textContent = k ? String(k) : "";
+    }
   }
 
   apply.addEventListener("click", () => {
@@ -310,15 +358,78 @@ const CLIENT = `
     pending.clear();
     paint();
   });
+  const head = document.querySelector(".head");
+  const headHeight = () => (head ? head.offsetHeight : 62);
+  const setHeadVar = () => document.documentElement.style.setProperty("--head-h", headHeight() + "px");
+  setHeadVar();
+  addEventListener("resize", setHeadVar);
+  if (head && typeof ResizeObserver === "function") new ResizeObserver(setHeadVar).observe(head);
+
+  const jumps = Array.from(document.querySelectorAll(".rail [data-jump]"))
+    .map((link) => ({ link: link, row: document.getElementById(link.dataset.jump) }))
+    .filter((j) => j.row);
+  for (const j of jumps) {
+    j.link.addEventListener("click", (e) => { e.preventDefault(); j.row.scrollIntoView({ block: "start" }); });
+  }
+  const spy = () => {
+    const edge = headHeight() + 16;
+    let active;
+    for (const j of jumps) if (j.row.getBoundingClientRect().top <= edge) active = j.link;
+    for (const j of jumps) j.link.classList.toggle("active", j.link === active);
+  };
+  addEventListener("scroll", spy, { passive: true });
+  spy();
+
   paint();
 })();
 `;
+
+/** One gutter width for the whole form, so labels line up behind the longest [bit …] tag. */
+function gutterWidth(items: FormItem[]): number | undefined {
+  const lengths = items.map((i) => i.bitLabel?.length).filter((n): n is number => n !== undefined);
+  return lengths.length ? Math.max(...lengths) + 3 : undefined;
+}
+
+interface Jump {
+  anchor: string;
+  label: string;
+  depth: number;
+}
+
+/** Anchor every <h>, and remember which heading each row falls under so pending edits can be counted per section. */
+function sectionMap(items: FormItem[]): { links: { anchor?: string; section?: string }[]; rail: Jump[] } {
+  const links: { anchor?: string; section?: string }[] = [];
+  const rail: Jump[] = [];
+  const stack: { depth: number; anchor: string }[] = [];
+  items.forEach((item, index) => {
+    if (item.kind === "heading") {
+      while (stack.length && (stack[stack.length - 1] as { depth: number }).depth >= item.depth) stack.pop();
+      const anchor = `sec-${index}`;
+      stack.push({ depth: item.depth, anchor });
+      rail.push({ anchor, label: item.label, depth: item.depth });
+      links.push({ anchor });
+      return;
+    }
+    links.push({ section: (stack[stack.length - 1] as { anchor: string } | undefined)?.anchor });
+  });
+  return { links, rail };
+}
+
+/** A side rail only pays for its width once the form is clearly longer than a screen. */
+const RAIL_MIN_HEADINGS = 3;
+const RAIL_MIN_ITEMS = 40;
 
 /** Standalone HTML for the same markup the webview uses, so the preview is the product. */
 export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitle?: string; interactive?: boolean } = {}): string {
   const variant = opts.variant ?? "hybrid";
   const interactive = opts.interactive ?? false;
-  const rows = model.items.map((item) => rowHtml(item, interactive)).join("\n");
+  const gutter = gutterWidth(model.items);
+  const { links, rail } = sectionMap(model.items);
+  const railOn = rail.length >= RAIL_MIN_HEADINGS && model.items.length >= RAIL_MIN_ITEMS;
+  const rows = model.items.map((item, index) => rowHtml(item, interactive, gutter, links[index] as { anchor?: string; section?: string })).join("\n");
+  const railHtml = railOn
+    ? `<nav class="rail" id="rail">${rail.map((e) => `<a class="lvl${e.depth}" data-jump="${escape(e.anchor)}" href="#${escape(e.anchor)}" title="${escape(e.label)}"><span class="pend" data-pend-for="${escape(e.anchor)}"></span><span class="txt">${escape(e.label)}</span></a>`).join("")}</nav>`
+    : "";
   const locked = model.items.filter((i) => i.readOnly && i.kind !== "note" && i.kind !== "heading").length;
   const foot = `<div class="foot"><span class="status" id="status"></span><button class="ghost" id="revert">Revert</button><button id="apply" ${interactive ? "disabled" : ""}>Apply</button></div>`;
   return `<!DOCTYPE html>
@@ -326,9 +437,9 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
 <style>${SKINS[variant]}</style></head>
 <body><div class="wrap">
 <div class="head"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${model.items.length} items · ${locked} locked</div></div>
-<div class="body">
+<div class="body${railOn ? " layout" : ""}">${railHtml}<div class="main">
 ${rows}
-</div>
+</div></div>
 ${foot}
 </div>${interactive ? `<script>${CLIENT}</script>` : ""}</body></html>`;
 }

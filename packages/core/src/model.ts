@@ -102,7 +102,7 @@ export function parseSource(text: string): ParsedSource {
   const bind = (tag: Tag, line: number) =>
     toTarget(bindByOffset(lines, line + 1, lastLine + 1, tag.skip ?? 0, tag.identifier), lines);
 
-  const openGroup = (tag: Tag, line: number): void => {
+  const openGroup = (tag: Tag, line: number, column: number): void => {
     const group: GroupNode = {
       kind: "group",
       letter: tag.letter as "h" | "e" | "c",
@@ -114,6 +114,7 @@ export function parseSource(text: string): ParsedSource {
       tooltips: [],
       defaultValue: undefined,
       line,
+      column,
       endLine: undefined,
       target: tag.letter === "e" ? bind(tag, line) : undefined,
       children: [],
@@ -126,7 +127,7 @@ export function parseSource(text: string): ParsedSource {
     owner = group;
   };
 
-  const openControl = (tag: Tag, line: number): void => {
+  const openControl = (tag: Tag, line: number, column: number): void => {
     const control: ControlNode = {
       kind: "control",
       letter: tag.letter as "q" | "o" | "s" | "a" | "y",
@@ -140,6 +141,7 @@ export function parseSource(text: string): ParsedSource {
       modifiers: [],
       defaultValue: undefined,
       line,
+      column,
       target: bind(tag, line),
     };
     if (control.target.kind === "unbound") {
@@ -191,7 +193,7 @@ export function parseSource(text: string): ParsedSource {
           case "h":
           case "e":
           case "c":
-            openGroup(tag, i);
+            openGroup(tag, i, token.start);
             sink = "title";
             break;
           case "q":
@@ -199,7 +201,7 @@ export function parseSource(text: string): ParsedSource {
           case "s":
           case "a":
           case "y":
-            openControl(tag, i);
+            openControl(tag, i, token.start);
             sink = "title";
             break;
           case "i":

@@ -73,6 +73,8 @@ export interface ControlNode {
   modifiers: Modifier[];
   defaultValue: string | undefined;
   line: number;
+  /** Offset of the tag in the annotation text: several items can sit on one line. */
+  column: number;
   target: Target;
 }
 
@@ -87,6 +89,8 @@ export interface GroupNode {
   tooltips: string[];
   defaultValue: string | undefined;
   line: number;
+  /** Offset of the tag in the annotation text: several items can sit on one line. */
+  column: number;
   endLine: number | undefined;
   target: Target | undefined;
   children: Node[];

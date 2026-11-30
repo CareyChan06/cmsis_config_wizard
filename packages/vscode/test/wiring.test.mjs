@@ -104,12 +104,18 @@ function withHost({ confirmAnswer = "应用", confirmCalls = [], saveResult = tr
   return { calls, document };
 }
 
+function idOf(html, name) {
+  const hit = new RegExp(`data-id="([^"]*:${name})"`).exec(html);
+  assert.ok(hit, `the rendered form has no row for ${name}`);
+  return hit[1];
+}
+
 test("the command renders the wizard for the active editor", async () => {
   const { calls } = withHost();
   assert.equal(calls.commandName, "cmsisWizard.open");
   await calls.command();
-  assert.match(calls.html, /data-id="1:FLAG"/);
-  assert.match(calls.html, /data-id="3:STACK"/);
+  assert.match(calls.html, /data-id="1:\d+:FLAG"/);
+  assert.match(calls.html, /data-id="3:\d+:STACK"/);
   assert.match(calls.html, /id="apply"/);
 });
 
@@ -117,7 +123,7 @@ test("applying a change rewrites the value span through a workspace edit", async
   const confirmCalls = [];
   const { calls } = withHost({ confirmCalls });
   await calls.command();
-  await calls.messageHandler({ command: "apply", changes: [{ id: "3:STACK", value: 512 }] });
+  await calls.messageHandler({ command: "apply", changes: [{ id: idOf(calls.html, "STACK"), value: 512 }] });
 
   assert.equal(confirmCalls.length, 1, "the user is asked before the file changes");
   assert.match(confirmCalls[0].message, /STACK:.*#define STACK     0x0400U\s+→\s+#define STACK     0x0200U/);
@@ -137,7 +143,7 @@ test("applying a change rewrites the value span through a workspace edit", async
 test("a value outside the declared range never reaches the file", async () => {
   const { calls } = withHost();
   await calls.command();
-  await calls.messageHandler({ command: "apply", changes: [{ id: "3:STACK", value: 9999 }] });
+  await calls.messageHandler({ command: "apply", changes: [{ id: idOf(calls.html, "STACK"), value: 9999 }] });
   assert.equal(calls.applied.length, 0);
   assert.equal(calls.saved, 0);
   assert.match(calls.error[0] ?? "", /outside the range 0\.\.1024/);
@@ -146,7 +152,7 @@ test("a value outside the declared range never reaches the file", async () => {
 test("cancelling the confirmation leaves the file alone", async () => {
   const { calls } = withHost({ confirmAnswer: null });
   await calls.command();
-  await calls.messageHandler({ command: "apply", changes: [{ id: "1:FLAG", value: false }] });
+  await calls.messageHandler({ command: "apply", changes: [{ id: idOf(calls.html, "FLAG"), value: false }] });
   assert.equal(calls.applied.length, 0);
   assert.equal(calls.saved, 0);
 });
@@ -161,7 +167,7 @@ test("a file without a wizard region says so instead of opening a panel", async 
 test("a save that the editor refuses is reported instead of claimed as written", async () => {
   const { calls } = withHost({ saveResult: false });
   await calls.command();
-  await calls.messageHandler({ command: "apply", changes: [{ id: "3:STACK", value: 512 }] });
+  await calls.messageHandler({ command: "apply", changes: [{ id: idOf(calls.html, "STACK"), value: 512 }] });
   assert.equal(calls.applied.length, 1, "the buffer edit still happens");
   assert.match(calls.status[0] ?? "", /未保存/);
   assert.doesNotMatch(calls.status[0] ?? "", /已写回/);
