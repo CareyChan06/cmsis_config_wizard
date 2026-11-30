@@ -185,7 +185,7 @@ const SKINS: Record<Skin, string> = {
     .rail a { display: flex; align-items: baseline; gap: 6px; color: #5a5a5a; text-decoration: none; padding: 2px 0; line-height: 20px; }
     .rail a .pend { flex: 0 0 12px; text-align: right; color: #0a64b4; font-variant-numeric: tabular-nums; }
     .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .rail a.lvl1 .txt { padding-left: 10px; }
+    .rail a.lvl1 .txt { padding-left: 4ch; }
     .rail a:hover { color: #101010; text-decoration: underline; }
     .rail a.active { color: #101010; font-weight: 600; }
     .heading { scroll-margin-top: 8px; }
@@ -215,7 +215,7 @@ const SKINS: Record<Skin, string> = {
     .rail a { display: flex; align-items: baseline; gap: 6px; color: var(--vscode-descriptionForeground, #9d9d9d); text-decoration: none; padding: 2px 0; line-height: 20px; }
     .rail a .pend { flex: 0 0 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
     .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .rail a.lvl1 .txt { padding-left: 11px; }
+    .rail a.lvl1 .txt { padding-left: 4ch; }
     .rail a:hover { color: var(--vscode-textLink-foreground, #3794ff); text-decoration: underline; }
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); }
     .heading { scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
@@ -240,7 +240,7 @@ const SKINS: Record<Skin, string> = {
     .rail a { display: flex; align-items: baseline; gap: 6px; color: var(--vscode-descriptionForeground, #9d9d9d); text-decoration: none; padding: 2px 8px; margin-right: 4px; line-height: 20px; border-radius: var(--r); }
     .rail a .pend { flex: 0 0 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
     .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .rail a.lvl1 .txt { padding-left: 11px; }
+    .rail a.lvl1 .txt { padding-left: 4ch; }
     .rail a:hover { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-hoverBackground, rgba(128,128,128,.11)); }
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,.17)); }
     .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px; border-bottom: 1px solid rgba(128,128,128,.10); border-radius: var(--r); }
@@ -266,17 +266,18 @@ const SKINS: Record<Skin, string> = {
 };
 
 function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }): string {
-  // 7px of breathing room so the changed-row ring never touches the label or the control.
-  const pad = item.depth * 18 + 7;
+  // 7px of breathing room so the changed-row ring never touches the label or the control, plus
+  // four characters of the row font per nesting level, which is how deep a level should read.
+  const pad = item.depth ? `calc(${item.depth * 4}ch + 7px)` : "7px";
   const id = interactive
     ? ` data-id="${escape(item.id)}"${item.parents.length ? ` data-parents="${escape(item.parents.join(" "))}"` : ""}${item.readOnly ? ' data-locked="1"' : ""}`
     : "";
   const jump = link.anchor ? ` id="${link.anchor}"` : "";
   const sect = link.section ? ` data-section="${escape(link.section)}"` : "";
-  const help = item.help.length ? `<div class="help" style="padding-left:${pad}px">${item.help.map(escape).join("<br>")}</div>` : "";
-  const bad = item.violation ? `<div class="bad" style="padding-left:${pad}px">${escape(item.violation)}</div>` : "";
-  if (item.kind === "note") return `<div class="row note" style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span></div>`;
-  if (item.kind === "heading") return `<div class="row heading"${jump} style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span></div>${help}`;
+  const help = item.help.length ? `<div class="help" style="padding-left:${pad}">${item.help.map(escape).join("<br>")}</div>` : "";
+  const bad = item.violation ? `<div class="bad" style="padding-left:${pad}">${escape(item.violation)}</div>` : "";
+  if (item.kind === "note") return `<div class="row note" style="padding-left:${pad}"><span class="label">${escape(item.label)}</span></div>`;
+  if (item.kind === "heading") return `<div class="row heading"${jump} style="padding-left:${pad}"><span class="label">${escape(item.label)}</span></div>${help}`;
 
   const off = item.disabled || item.readOnly ? "disabled" : "";
   let ctrl = "";
@@ -296,7 +297,7 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   const echo = item.valueHint ? `<span class="hint" title="what the file holds right now">= ${escape(item.valueHint)}</span>` : "";
   const hint = `${echo}${scaleNote}`;
   const cls = item.kind === "enable" ? "row enable" : "row";
-  return `<div class="${cls}"${id}${sect} style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
+  return `<div class="${cls}"${id}${sect} style="padding-left:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
 }
 
 const MODAL_CSS = `
