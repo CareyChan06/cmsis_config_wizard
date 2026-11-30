@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyEdits, editOption, editValue, enums, parseSource, previewEdits, walk } from "../src/index.ts";
+import { applyEdits, editOption, editValue, editWrites, enums, parseSource, previewEdits, walk } from "../src/index.ts";
 import type { ControlNode, EditFailure, FileEdit, ParsedSource } from "../src/index.ts";
 
 const MARKER = "// <<< Use Configuration Wizard in Context Menu >>>";
@@ -31,6 +31,13 @@ test("rewriting a hex macro keeps its base, padding, suffix and column alignment
   assert.equal(applyEdits(parsed, [must(editValue(only(parsed, "STACK"), 0x200))]), [MARKER, "// <o>Stack size <0-1024>", "#define STACK     0x0200U   // bytes", END].join("\n"));
 });
 
+test("a preview span covers the whole changed token, not just the characters that differ", () => {
+  const parsed = parseSource([MARKER, "// <o>Stack size <0-1024>", "#define STACK     0x0400U   // bytes", END].join("\n"));
+  const [row] = previewEdits(parsed, [must(editValue(only(parsed, "STACK"), 0x200))]);
+  assert.deepEqual(row?.spans, [{ start: 18, end: 25, was: "0x0400U", now: "0x0200U" }]);
+  assert.equal(row?.after.slice(row.spans[0]?.start, row.spans[0]?.end), row?.spans[0]?.now);
+});
+
 test("line endings and the BOM are preserved around an edit", () => {
   const parsed = parseSource(`\uFEFF${MARKER}\r\n// <q>Flag\r\n#define FLAG 1 /* on */\r\n${END}\r\n`);
   const out = applyEdits(parsed, [must(editValue(only(parsed, "FLAG"), 0))]);
@@ -56,7 +63,7 @@ test("two edits covering one value are refused instead of silently merged", () =
 test("targets without a writable single-line span report why instead of producing an edit", () => {
   const parsed = parseSource([MARKER, "// <s.8>Vendor", '#define VEND "Keil" \\', '        "MSFT"', "// <q>NoValue", "#define FLAG", END].join("\n"));
   const multiline = editValue(only(parsed, "VEND"), "ACME");
-  assert.ok("error" in multiline && multiline.error === "multi-line value");
+  assert.ok("error" in multiline && /spans lines 3\.\.4/.test(multiline.error));
   const bare = editValue(only(parsed, "FLAG"), 1);
   assert.ok("error" in bare && bare.error === "#define without a value");
 });
@@ -72,6 +79,13 @@ test("an option list writes identifiers verbatim and keeps the current number sy
 test("a bit-field write reads the rest of the word before changing the field", () => {
   const parsed = parseSource([MARKER, "// <o.0..3>Nibble <0-15>", "#define WORD 0xff", END].join("\n"));
   assert.equal(must(editValue(only(parsed, "WORD"), 2)).text, "0xf2");
+});
+
+test("several bit fields on one hex macro keep the source letter case", () => {
+  const parsed = parseSource([MARKER, "// <o.8..11> High nibble <0-15>", "// <o.4..7> Low nibble <0-15>", "#define WORD 0x0A00U", END].join("\n"));
+  const [high, low] = allControls(parsed);
+  const composed = must(editWrites([{ node: high as ControlNode, value: 0 }, { node: low as ControlNode, value: 12 }]));
+  assert.equal(composed.text, "0x00C0U");
 });
 
 test("a lossy scale conversion is carried on the edit for the confirmation step", () => {

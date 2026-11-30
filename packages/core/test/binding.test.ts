@@ -54,21 +54,43 @@ test("bare define without a value is flagged", () => {
   assert.equal(target.readOnlyReason, "#define without a value");
 });
 
-test("multi-line array values are collected and marked read-only for now", () => {
+test("multi-line values say which lines they span", () => {
   const { lines, symbols } = scan("#define KEY {0x00, 0x01, \\\n 0x02}\n");
   const target = toTarget(symbols[0], lines);
   assert.equal(target.kind, "define");
   assert.match(target.valueRaw ?? "", /0x02/);
-  assert.equal(target.readOnlyReason, "multi-line value");
+  assert.match(target.readOnlyReason ?? "", /spans lines 1\.\.2/);
 });
 
-test("assignment statements bind but stay read-only", () => {
-  const { lines, symbols } = scan("ledConf.redPortMode = OutOpenDrain_GPIO;\n");
+test("an assignment binds the value text, not the left-hand side", () => {
+  const { lines, symbols } = scan("    mode = mode; // keep it\n");
   const target = toTarget(symbols[0], lines);
   assert.equal(target.kind, "assignment");
-  assert.equal(target.name, "ledConf.redPortMode");
-  assert.equal(target.valueRaw, "OutOpenDrain_GPIO");
-  assert.match(target.readOnlyReason ?? "", /not supported yet/);
+  assert.equal(target.name, "mode");
+  assert.equal((lines[0] as string).slice(target.valueStart, target.valueEnd), "mode", "the span must not land on the target");
+});
+
+test("a typed declaration binds the declared name and drops the type words", () => {
+  const { symbols } = scan("static const uint32_t TIMEOUT_MS = 500; // ms\n");
+  assert.equal(symbols[0]?.name, "TIMEOUT_MS");
+  assert.equal(symbols[0]?.valueRaw, "500");
+});
+
+test("member and element assignments keep their whole path as the name", () => {
+  const { symbols } = scan("ledConf.redPortMode = 3;\nbuf[2] = 0x10;\nport->dir = 1;\n");
+  assert.deepEqual(
+    symbols.map((s) => [s.name, s.valueRaw]),
+    [
+      ["ledConf.redPortMode", "3"],
+      ["buf[2]", "0x10"],
+      ["port->dir", "1"],
+    ],
+  );
+});
+
+test("control flow and calls are not mistaken for assignments", () => {
+  const { symbols } = scan("for (i = 0; i < n; i++) {\nif (x == 2) return 0;\ninit(3);\n}\n");
+  assert.deepEqual(symbols, []);
 });
 
 test("preprocessor guards and braces are not code symbols", () => {

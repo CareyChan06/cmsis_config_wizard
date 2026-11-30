@@ -28,7 +28,7 @@ class WorkspaceEdit {
 }
 
 /** Run the built extension against a stand-in for the VS Code host. */
-function withHost({ confirmAnswer = "应用", confirmCalls = [], saveResult = true, source = SOURCE } = {}) {
+function withHost({ confirmAccepted = true, confirmCalls = [], saveResult = true, source = SOURCE } = {}) {
   const calls = { applied: [], status: [], info: [], error: [], saved: 0, html: "", messageHandler: null };
   const document = {
     uri: { toString: () => "file:///tmp/wired.h" },
@@ -68,16 +68,17 @@ function withHost({ confirmAnswer = "应用", confirmCalls = [], saveResult = tr
             calls.messageHandler = handler;
             return { dispose() {} };
           },
-          postMessage: () => true,
+          postMessage: (message) => {
+            if (message.command !== "confirm") return true;
+            confirmCalls.push(message);
+            if (confirmAccepted !== "silent") calls.messageHandler({ command: "confirm-answer", id: message.id, accepted: confirmAccepted });
+            return true;
+          },
         },
         reveal() {},
         onDidDispose: () => ({ dispose() {} }),
         dispose() {},
       }),
-      showWarningMessage: async (message, options, ...choices) => {
-        confirmCalls.push({ message, options, choices });
-        return confirmAnswer;
-      },
       showInformationMessage: async (message) => calls.info.push(message),
       showErrorMessage: async (message) => calls.error.push(message),
       setStatusBarMessage: (message) => {
@@ -91,7 +92,10 @@ function withHost({ confirmAnswer = "应用", confirmCalls = [], saveResult = tr
         calls.applied.push(edit);
         return true;
       },
-      onDidChangeTextDocument: () => ({ dispose() {} }),
+      onDidChangeTextDocument: (handler) => {
+        calls.documentChanged = handler;
+        return { dispose() {} };
+      },
     },
   };
 
@@ -117,6 +121,8 @@ test("the command renders the wizard for the active editor", async () => {
   assert.match(calls.html, /data-id="1:\d+:FLAG"/);
   assert.match(calls.html, /data-id="3:\d+:STACK"/);
   assert.match(calls.html, /id="apply"/);
+  assert.match(calls.html, /\.scrim \{/, "the confirmation dialog styles ship with the form");
+  assert.match(calls.html, /command === "confirm"/, "the form listens for the confirmation request");
 });
 
 test("applying a change rewrites the value span through a workspace edit", async () => {
@@ -125,8 +131,15 @@ test("applying a change rewrites the value span through a workspace edit", async
   await calls.command();
   await calls.messageHandler({ command: "apply", changes: [{ id: idOf(calls.html, "STACK"), value: 512 }] });
 
-  assert.equal(confirmCalls.length, 1, "the user is asked before the file changes");
-  assert.match(confirmCalls[0].message, /STACK:.*#define STACK     0x0400U\s+→\s+#define STACK     0x0200U/);
+  assert.equal(confirmCalls.length, 1, "the user is asked in the panel before the file changes");
+  const ask = confirmCalls[0];
+  assert.equal(ask.count, 1);
+  assert.equal(ask.file, "wired.h");
+  const row = ask.rows[0];
+  assert.equal(row.title, "Stack");
+  assert.equal(row.before, "#define STACK     0x0400U");
+  assert.equal(row.after, "#define STACK     0x0200U");
+  assert.deepEqual(row.spans, [{ start: 18, end: 25, was: "0x0400U", now: "0x0200U" }]);
 
   const edit = calls.applied[0];
   assert.equal(edit.replacements.length, 1);
@@ -150,7 +163,7 @@ test("a value outside the declared range never reaches the file", async () => {
 });
 
 test("cancelling the confirmation leaves the file alone", async () => {
-  const { calls } = withHost({ confirmAnswer: null });
+  const { calls } = withHost({ confirmAccepted: false });
   await calls.command();
   await calls.messageHandler({ command: "apply", changes: [{ id: idOf(calls.html, "FLAG"), value: false }] });
   assert.equal(calls.applied.length, 0);
@@ -162,6 +175,18 @@ test("a file without a wizard region says so instead of opening a panel", async 
   await calls.command();
   assert.equal(calls.html, "", "no webview content was produced");
   assert.match(calls.info[0] ?? "", /没有 Configuration Wizard 区域/);
+});
+
+test("editing the file while the confirmation is open drops the write instead of hanging", async () => {
+  const { calls, document } = withHost({ confirmAccepted: "silent" });
+  await calls.command();
+  const pending = calls.messageHandler({ command: "apply", changes: [{ id: idOf(calls.html, "STACK"), value: 512 }] });
+  assert.equal(calls.applied.length, 0, "nothing is written while the user is deciding");
+
+  calls.documentChanged({ document });
+  await pending;
+  assert.equal(calls.applied.length, 0, "the re-render cancelled the confirmation");
+  assert.equal(calls.saved, 0);
 });
 
 test("a save that the editor refuses is reported instead of claimed as written", async () => {

@@ -3,7 +3,11 @@ import { isAnnotationLine } from "./annotation.ts";
 
 const DIRECTIVE_RE = /^#\s*(if|ifdef|ifndef|else|elif|endif|include|undef|pragma|error|warning|line|import|embed)\b/;
 const DEFINE_RE = /^#\s*define\s+([A-Za-z_][A-Za-z0-9_%]*)([ \t]*)([^\r\n]*)$/;
-const ASSIGN_RE = /^([A-Za-z_][A-Za-z0-9_.\[\]]*(?:\s*\[[^\]]*\])*)\s*=\s*(.+?)\s*;?\s*$/;
+const IDENT = "[A-Za-z_][A-Za-z0-9_]*";
+/** `cfg.mode`, `port[3]`, `t->bits` — whatever may sit on the left of a plain `=`. */
+const LVALUE_RE = new RegExp(`^(${IDENT}(?:\\s*(?:\\.|->)\\s*${IDENT}|\\s*\\[[^\\]]*\\])*)\\s*=\\s*(.+)$`);
+/** `static const uint32_t timeout = 500;` — the type words are dropped, the name is what the annotation binds to. */
+const DECL_RE = new RegExp(`^(${IDENT}(?:\\s+${IDENT})*)(?:\\s+|\\s*\\*+\\s*)(${IDENT})\\s*(?:\\[[^\\]]*\\]\\s*)?=\\s*(.+)$`);
 
 export interface CodeSymbol {
   kind: TargetKind;
@@ -100,17 +104,37 @@ export function scanSymbols(lines: string[], from: number, to: number): CodeSymb
       i = endLine;
       continue;
     }
-    const assign = ASSIGN_RE.exec(trimmed.replace(/;\s*$/, ";"));
-    if (assign) {
+    // A statement's value span comes from the match position, never from searching for
+    // the value text: `mode = mode;` would otherwise land on the left-hand side.
+    const code = stripTrailingComment(line);
+    const lead = code.length - code.trimStart().length;
+    const statement = code.trim().replace(/;\s*$/, "").trimEnd();
+    const decl = DECL_RE.exec(statement);
+    const plain = decl ? undefined : LVALUE_RE.exec(statement);
+    const name = (decl ? decl[2] : plain?.[1])?.trim();
+    const value = (decl ? decl[3] : plain?.[2])?.trim();
+    if (name && value) {
+      const openingBrace = value.startsWith("{") && !closesBrace(value);
+      let endLine = i;
+      let valueRaw = value;
+      if (openingBrace) {
+        let acc = value;
+        for (let j = i + 1; j < to; j++) {
+          acc += " " + stripTrailingComment(lines[j] ?? "").trim();
+          endLine = j;
+          if (closesBrace(acc)) break;
+        }
+        valueRaw = acc.trim();
+      }
       found.push({
         kind: "assignment",
-        name: (assign[1] as string).trim(),
+        name,
         line: i,
-        endLine: i,
-        valueStart: line.indexOf((assign[2] as string).trim()),
-        valueEnd: line.indexOf((assign[2] as string).trim()) + (assign[2] as string).trim().length,
-        valueRaw: (assign[2] as string).trim(),
-        multiline: false,
+        endLine,
+        valueStart: openingBrace ? undefined : lead + statement.length - value.length,
+        valueEnd: openingBrace ? undefined : lead + statement.length,
+        valueRaw,
+        multiline: openingBrace,
       });
       continue;
     }
@@ -175,13 +199,11 @@ export function toTarget(symbol: CodeSymbol | undefined, lines: string[]): Targe
   }
   const guard = guardInfo(lines, symbol.line);
   const readOnlyReason =
-    symbol.kind === "assignment"
-      ? "assignment statement target: value writing is not supported yet"
-      : symbol.kind === "bare-define"
-        ? "#define without a value"
-        : symbol.multiline
-          ? "multi-line value"
-          : undefined;
+    symbol.kind === "bare-define"
+      ? "#define without a value"
+      : symbol.multiline
+        ? `the value spans lines ${symbol.line + 1}..${symbol.endLine + 1}; only a single-line literal can be rewritten`
+        : undefined;
   return {
     kind: symbol.kind,
     name: symbol.name,

@@ -288,6 +288,33 @@ function rowHtml(item: FormItem, interactive: boolean, gutterWidth: number | und
   return `<div class="${cls}"${id}${sect} style="padding-left:${pad}px">${gutter}<span class="label">${escape(item.label)}</span><span class="ctrl">${ctrl}${hint}${why}</span></div>${help}${bad}`;
 }
 
+const MODAL_CSS = `
+    .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .card { display: flex; flex-direction: column; width: min(680px, 100%); max-height: 100%; background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-widget-border, #3c3c3c); box-shadow: 0 10px 28px rgba(0,0,0,.55); }
+    .mhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .mtitle { font-size: 15px; font-weight: 500; color: var(--vscode-foreground, #d4d4d4); }
+    .msub { font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); margin-top: 3px; }
+    .mx { background: none; border: 0; padding: 2px 6px; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 16px; line-height: 1.2; }
+    .mx:hover { color: var(--vscode-foreground, #d4d4d4); background: none; }
+    .mbody { flex: 1 1 auto; overflow: auto; padding: 4px 14px 8px; }
+    .mfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .mhint { flex: 1 1 auto; font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .mbtns { flex: 0 0 auto; display: flex; gap: 8px; }
+    .chg { padding: 6px 0 5px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .chg:last-child { border-bottom: 0; }
+    .chgmeta { display: flex; align-items: baseline; gap: 8px; font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .chgmeta .ln { font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+    .chgmeta .what { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chgmeta .vals { flex: 0 0 auto; font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums; }
+    .vals .was { text-decoration: line-through; color: var(--vscode-editorWhitespaceForeground, rgba(128,128,128,.6)); }
+    .vals .arr { margin: 0 4px; }
+    .vals .now { color: var(--vscode-charts-green, #89d185); }
+    .code { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; line-height: 1.6; white-space: pre; color: var(--vscode-editor-foreground, #d4d4d4); margin-top: 2px; }
+    .code .add { background: var(--vscode-diffEditor-insertedTextBackground, rgba(155,185,85,.2)); }
+    .warn { font-size: 11px; line-height: 1.6; color: var(--vscode-editorWarning-foreground, #cca700); }
+    .more { font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); padding: 6px 0; }
+  `;
+
 const CLIENT = `
 (() => {
   const vscode = typeof acquireVsCodeApi === "function" ? acquireVsCodeApi() : null;
@@ -380,6 +407,71 @@ const CLIENT = `
   addEventListener("scroll", spy, { passive: true });
   spy();
 
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  let confirming = null;
+  const CONFIRM_LIMIT = 12;
+
+  const codeHtml = (row) => {
+    let out = "";
+    let at = 0;
+    for (const s of row.spans) {
+      out += esc(row.after.slice(at, s.start)) + '<span class="add">' + esc(row.after.slice(s.start, s.end)) + "</span>";
+      at = s.end;
+    }
+    return out + esc(row.after.slice(at));
+  };
+  const changeHtml = (row) =>
+    '<div class="chg"><div class="chgmeta"><span class="ln">L' + (row.line + 1) + '</span>' +
+    '<span class="what" title="' + esc(row.title) + '">' + esc(row.title) + "</span>" +
+    '<span class="vals"><span class="was">' + esc(row.spans.map((s) => s.was).join(" ")) + '</span><span class="arr">→</span>' +
+    '<span class="now">' + esc(row.spans.map((s) => s.now).join(" ")) + "</span></span></div>" +
+    '<div class="code">' + codeHtml(row) + "</div>" +
+    (row.note ? '<div class="warn">! ' + esc(row.note) + "</div>" : "") + "</div>";
+
+  function answerConfirm(accepted) {
+    if (!confirming) return;
+    const id = confirming.id;
+    confirming = null;
+    const host = document.querySelector(".scrim");
+    if (host) host.remove();
+    document.removeEventListener("keydown", confirmKeys, true);
+    if (vscode) vscode.postMessage({ command: "confirm-answer", id: id, accepted: accepted });
+  }
+  function confirmKeys(e) {
+    if (e.key === "Escape") { e.preventDefault(); answerConfirm(false); }
+    else if (e.key === "Enter") { e.preventDefault(); answerConfirm(true); }
+  }
+  function showConfirm(msg) {
+    answerConfirm(false);
+    const rows = Array.isArray(msg.rows) ? msg.rows : [];
+    confirming = { id: msg.id };
+    const host = document.createElement("div");
+    host.className = "scrim";
+    host.innerHTML =
+      '<div class="card" role="dialog" aria-modal="true">' +
+      '<div class="mhead"><div><div class="mtitle">写回 ' + (msg.count || rows.length) + ' 处改动</div>' +
+      '<div class="msub">' + esc(msg.file || "") + "</div></div>" +
+      '<button class="mx" data-act="no" title="取消 (Esc)">×</button></div>' +
+      '<div class="mbody">' + rows.slice(0, CONFIRM_LIMIT).map(changeHtml).join("") +
+      (rows.length > CONFIRM_LIMIT ? '<div class="more">另有 ' + (rows.length - CONFIRM_LIMIT) + " 处改动，应用时一并写回</div>" : "") +
+      (msg.notes || []).map((n) => '<div class="warn">! ' + esc(n) + "</div>").join("") + "</div>" +
+      '<div class="mfoot"><span class="mhint">写回即保存文件；关闭该标签页前仍可用 Ctrl+Z 撤销。</span>' +
+      '<span class="mbtns"><button class="ghost" data-act="no">取消</button><button data-act="yes">应用</button></span></div></div>';
+    document.body.appendChild(host);
+    host.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-act]");
+      if (act) answerConfirm(act.dataset.act === "yes");
+      else if (e.target === host) answerConfirm(false);
+    });
+    document.addEventListener("keydown", confirmKeys, true);
+    const yes = host.querySelector('[data-act="yes"]');
+    if (yes) yes.focus();
+  }
+  addEventListener("message", (e) => {
+    const msg = e.data;
+    if (msg && msg.command === "confirm") showConfirm(msg);
+  });
+
   paint();
 })();
 `;
@@ -434,7 +526,7 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
   const foot = `<div class="foot"><span class="status" id="status"></span><button class="ghost" id="revert">Revert</button><button id="apply" ${interactive ? "disabled" : ""}>Apply</button></div>`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
-<style>${SKINS[variant]}</style></head>
+<style>${SKINS[variant]}${MODAL_CSS}</style></head>
 <body><div class="wrap">
 <div class="head"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${model.items.length} items · ${locked} locked</div></div>
 <div class="body${railOn ? " layout" : ""}">${railHtml}<div class="main">
@@ -528,6 +620,8 @@ export function planChanges(parsed: ParsedSource, changes: FormChange[]): Change
       continue;
     }
     if (edit.note) notes.push(`${edit.name}: ${edit.note}`);
+    // A bit field flipped to what it already holds would be announced as a write that changes nothing.
+    if (edit.text === edit.original) continue;
     edits.push(edit);
   }
   return { edits, rejected, notes };

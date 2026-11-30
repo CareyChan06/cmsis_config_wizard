@@ -17,28 +17,6 @@ import {
 import { buildForm, parseSource, planChanges, previewEdits, renderFormHtml } from "@cmsis-wizard/core";
 import type { ChangePlan, FormChange, ParsedSource } from "@cmsis-wizard/core";
 
-function changeSummary(parsed: ParsedSource, plan: ChangePlan): string[] {
-  const lines: string[] = [];
-  for (const line of previewEdits(parsed, plan.edits)) {
-    lines.push(`${line.name}:  ${line.before.trim()}   →   ${line.after.trim()}`);
-    if (line.note) lines.push(`   ! ${line.note}`);
-  }
-  for (const note of plan.notes) lines.push(`   ! ${note}`);
-  return lines;
-}
-
-async function confirmWrite(parsed: ParsedSource, plan: ChangePlan): Promise<boolean> {
-  const body = changeSummary(parsed, plan);
-  const shown = body.slice(0, 12).join("\n");
-  const rest = body.length > 12 ? `\n… 另有 ${body.length - 12} 行` : "";
-  const answer = await window.showWarningMessage(
-    `写回 ${plan.edits.length} 处改动：\n\n${shown}${rest}`,
-    { modal: true, detail: "写回后文件是已保存状态，但在该标签页关闭前仍可用 Ctrl+Z 撤销。" },
-    "应用",
-  );
-  return answer === "应用";
-}
-
 async function writeBack(doc: TextDocument, plan: ChangePlan): Promise<boolean> {
   const edit = new WorkspaceEdit();
   for (const change of plan.edits) {
@@ -67,6 +45,8 @@ class WizardPanel {
   private readonly panel: WebviewPanel;
   private readonly subscriptions: Disposable[] = [];
   private applying = false;
+  private seq = 0;
+  private pending: { id: number; resolve: (accepted: boolean) => void } | undefined;
 
   private constructor(private readonly doc: TextDocument) {
     this.panel = window.createWebviewPanel("cmsisWizard", `Wizard · ${basename(doc.fileName)}`, ViewColumn.Active, {
@@ -76,6 +56,7 @@ class WizardPanel {
     this.subscriptions.push(
       this.panel.webview.onDidReceiveMessage((message) => this.onMessage(message)),
       this.panel.onDidDispose(() => {
+        this.cancelConfirm();
         for (const s of this.subscriptions) s.dispose();
       }),
       workspace.onDidChangeTextDocument((event) => {
@@ -91,7 +72,33 @@ class WizardPanel {
     panel.panel.reveal(ViewColumn.Active);
   }
 
+  /** A re-render replaces the webview document, which destroys an open confirmation. */
+  private cancelConfirm(): void {
+    const open = this.pending;
+    this.pending = undefined;
+    open?.resolve(false);
+  }
+
+  private askConfirm(parsed: ParsedSource, plan: ChangePlan): Promise<boolean> {
+    const id = ++this.seq;
+    this.cancelConfirm();
+    const payload = {
+      command: "confirm" as const,
+      id,
+      count: plan.edits.length,
+      file: basename(this.doc.fileName),
+      rows: previewEdits(parsed, plan.edits),
+      notes: plan.notes,
+    };
+    // Registered before the request is sent: the answer can arrive as soon as the webview has it.
+    return new Promise((resolve) => {
+      this.pending = { id, resolve };
+      void this.panel.webview.postMessage(payload);
+    });
+  }
+
   private render(): void {
+    this.cancelConfirm();
     const parsed = parseSource(this.doc.getText());
     if (!parsed.region) {
       this.panel.webview.html = "<p>这个文件里没有 Configuration Wizard 区域。</p>";
@@ -104,16 +111,28 @@ class WizardPanel {
     });
   }
 
-  private async onMessage(message: { command?: string; changes?: unknown }): Promise<void> {
+  private async onMessage(message: { command?: string; changes?: unknown; id?: number; accepted?: boolean }): Promise<void> {
+    if (message.command === "confirm-answer") {
+      const open = this.pending;
+      if (open && open.id === message.id) {
+        this.pending = undefined;
+        open.resolve(message.accepted === true);
+      }
+      return;
+    }
     if (message.command !== "apply" || !Array.isArray(message.changes)) return;
+    if (this.pending) return;
     const parsed = parseSource(this.doc.getText());
     const plan = planChanges(parsed, message.changes as FormChange[]);
     if (plan.rejected.length) {
       window.showErrorMessage(`向导拒绝写回：\n${plan.rejected.map((r) => `${r.id}: ${r.reason}`).join("\n")}`);
       return;
     }
-    if (plan.edits.length === 0) return;
-    if (!(await confirmWrite(parsed, plan))) return;
+    if (plan.edits.length === 0) {
+      if (plan.notes.length) window.setStatusBarMessage(`Configuration Wizard：${plan.notes.join("；")}`, 9000);
+      return;
+    }
+    if (!(await this.askConfirm(parsed, plan))) return;
 
     this.applying = true;
     const ok = await writeBack(this.doc, plan);

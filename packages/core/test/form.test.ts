@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildForm, parseSource, planChanges, renderFormHtml } from "../src/index.ts";
+import { applyEdits, buildForm, parseSource, planChanges, renderFormHtml } from "../src/index.ts";
 import type { FormItem } from "../src/index.ts";
 
 const MARKER = "// <<< Use Configuration Wizard in Context Menu >>>";
@@ -86,6 +86,14 @@ test("fields of one define changed in the same batch become one write, not two c
   assert.equal(plan.edits[0]?.original, "0b00000000");
 });
 
+test("a change that lands on the value already in the file is never announced as a write", () => {
+  const parsed = parseSource([MARKER, "// <q.0> Ir <q.1> Is", "#define MASK 0x03FC0000U", END].join("\n"));
+  const [ir] = buildForm(parsed).items.filter((i) => i.name === "MASK");
+  const plan = planChanges(parsed, [{ id: ir?.id as string, value: false }]);
+  assert.deepEqual(plan.rejected, []);
+  assert.equal(plan.edits.length, 0, "the bit already holds that value");
+});
+
 test("items sharing one annotation line are separate rows and compose into one write", () => {
   const parsed = parseSource([MARKER, "// <q.0> Ir <q.1> Is <q.2> Isd", "#define MASK 0x03FC0000U", END].join("\n"));
   const rows = buildForm(parsed).items.filter((i) => i.name === "MASK");
@@ -105,6 +113,39 @@ test("bit tags lead the row in one shared gutter so the labels line up", () => {
   assert.equal(gutters.length, 2, "both rows carry a gutter");
   assert.equal(gutters[0], gutters[1], "one width for the whole form");
   assert.ok(html.includes(">[bit 3]<") && html.includes(">[bits 10..13]<"));
+});
+
+test("values living in code statements are rewritten in place", () => {
+  const parsed = parseSource([
+    MARKER,
+    "// <o>Timeout ms <0-1000>",
+    "static const uint32_t TIMEOUT_MS = 500; // ms",
+    "// <o>Mode <0=> Off <1=> On",
+    "cfg.mode = 0;",
+    "// <o>Rate",
+    "rate = clk / 2;",
+    END,
+  ].join("\n"));
+  const { items } = buildForm(parsed);
+  const idOf = (label: string): string => {
+    const item = items.find((i) => i.label === label);
+    assert.ok(item, `missing row ${label}`);
+    return item.id;
+  };
+
+  const timeout = planChanges(parsed, [{ id: idOf("Timeout ms"), value: 750 }]);
+  assert.deepEqual(timeout.rejected, []);
+  assert.equal(timeout.edits[0]?.original, "500");
+  assert.equal(timeout.edits[0]?.text, "750");
+  assert.match(applyEdits(parsed, timeout.edits).split("\n")[2] ?? "", /^static const uint32_t TIMEOUT_MS = 750; \/\/ ms$/);
+
+  const mode = planChanges(parsed, [{ id: idOf("Mode"), value: "1" }]);
+  assert.deepEqual(mode.rejected, []);
+  assert.equal(mode.edits[0]?.text, "1");
+
+  const expression = planChanges(parsed, [{ id: idOf("Rate"), value: 8 }]);
+  assert.equal(expression.edits.length, 0);
+  assert.match(expression.rejected[0]?.reason as string, /value expression "clk \/ 2" is recognised but never rewritten/);
 });
 
 test("a form long enough to scroll gets a section rail, a short one does not", () => {

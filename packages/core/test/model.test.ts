@@ -257,7 +257,7 @@ test("string parts of one multi-line define bind that define, not a later symbol
   for (const c of strings) {
     assert.equal(c.target.line, 5);
     assert.equal(c.target.endLine, 7);
-    assert.equal(c.target.readOnlyReason, "multi-line value");
+    assert.match(c.target.readOnlyReason ?? "", /spans lines 6\.\.8/);
   }
   assert.deepEqual(strings.map((c) => c.size), [8, 16, 4]);
 });
