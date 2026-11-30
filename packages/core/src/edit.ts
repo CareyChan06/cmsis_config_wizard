@@ -29,26 +29,48 @@ function failure(node: ControlNode | GroupNode, reason: string): EditFailure {
   return { error: node.target?.readOnlyReason ?? reason };
 }
 
-function edit(node: ControlNode | GroupNode, span: { line: number; start: number; end: number; original: string }, text: string, note: string | undefined): FileEdit {
-  return { ...span, text, name: node.target?.name ?? "", title: node.title, note };
+/** One control's request to change a value: either a literal value or an option-list entry. */
+export interface WriteIntent {
+  node: ControlNode | GroupNode;
+  value?: number | string;
+  option?: Extract<Modifier, { kind: "enum" }>;
+}
+
+/** The span several controls share, or undefined when it cannot be written on one line. */
+export const valueSpanKey = (node: ControlNode | GroupNode): string | undefined => {
+  const span = spanOf(node.target);
+  return span ? `${span.line}:${span.start}:${span.end}` : undefined;
+};
+
+/**
+ * Several controls can sit on one value — the bit fields of a single define — so their
+ * writes compose against each other instead of competing for the same span.
+ */
+export function editWrites(intents: WriteIntent[]): FileEdit | EditFailure {
+  const first = intents[0] as WriteIntent;
+  const span = spanOf(first.node.target);
+  if (!span) return failure(first.node, "the target has no single-line value span");
+  let current = span.original;
+  const notes: string[] = [];
+  for (const intent of intents) {
+    const readout = readControl(intent.node);
+    if (readout.readOnly !== undefined) return { error: readout.readOnly };
+    const plan = intent.option !== undefined ? planEnumWrite(intent.node, intent.option, current) : planWrite(intent.node, current, intent.value as number | string);
+    current = plan.raw;
+    if (plan.lossy) notes.push(plan.lossy);
+  }
+  const titles = [...new Set(intents.map((intent) => intent.node.title))].join(", ");
+  return { ...span, text: current, name: first.node.target?.name ?? "", title: titles, note: notes.length ? notes.join("; ") : undefined };
 }
 
 /** Rewrite a control's value in place, keeping the literal's own syntax. */
 export function editValue(node: ControlNode | GroupNode, newValue: number | string): FileEdit | EditFailure {
-  const span = spanOf(node.target);
-  if (!span) return failure(node, "the target has no single-line value span");
-  const readout = readControl(node);
-  if (readout.readOnly !== undefined) return { error: readout.readOnly };
-  const plan = planWrite(node, span.original, newValue);
-  return edit(node, span, plan.raw, plan.lossy);
+  return editWrites([{ node, value: newValue }]);
 }
 
 /** Select an option-list entry: identifiers go in verbatim, numbers keep the current syntax. */
 export function editOption(node: ControlNode | GroupNode, option: Extract<Modifier, { kind: "enum" }>): FileEdit | EditFailure {
-  const span = spanOf(node.target);
-  if (!span) return failure(node, "the target has no single-line value span");
-  const plan = planEnumWrite(node, option);
-  return edit(node, span, plan.raw, plan.lossy);
+  return editWrites([{ node, option }]);
 }
 
 function overlaps(a: FileEdit, b: FileEdit): boolean {

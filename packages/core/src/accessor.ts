@@ -235,8 +235,8 @@ export function planWrite(node: ControlNode | GroupNode, currentRaw: string, new
 }
 
 /** An enum option written back: identifiers are written verbatim, numbers keep the original syntax. */
-export function planEnumWrite(node: ControlNode | GroupNode, option: Extract<Modifier, { kind: "enum" }>): WritePlan {
-  const literal = parseLiteral(node.target?.valueRaw ?? "");
+export function planEnumWrite(node: ControlNode | GroupNode, option: Extract<Modifier, { kind: "enum" }>, currentRaw = node.target?.valueRaw ?? ""): WritePlan {
+  const literal = parseLiteral(currentRaw);
   const numeric = parseNumber(option.value);
   if (!numeric) return { raw: option.value, codeValue: undefined, lossy: undefined };
   if (literal.kind !== "integer") return { raw: option.value, codeValue: numeric.value, lossy: undefined };

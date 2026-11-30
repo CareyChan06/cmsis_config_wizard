@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-import { applyEdits, editValue, parseSource, planWrite, readControl, walk } from "../src/index.ts";
-import type { FileEdit } from "../src/index.ts";
+import { applyEdits, editWrites, parseSource, planWrite, readControl, valueSpanKey, walk } from "../src/index.ts";
+import type { FileEdit, WriteIntent } from "../src/index.ts";
 
 const LIST = new URL("../../../tools/.tmp/corpus.txt", import.meta.url);
 
@@ -80,23 +80,32 @@ test("rewriting every corpus control with the value it already holds leaves ever
     return;
   }
   let written = 0;
+  let shared = 0;
   let changed = 0;
   const samples: string[] = [];
   for (const file of files) {
     const text = decode(readFileSync(file));
     const parsed = parseSource(text);
-    const edits: FileEdit[] = [];
+    const groups = new Map<string, WriteIntent[]>();
     walk(parsed.nodes, (node) => {
       if (node.kind === "text" || !node.target) return;
-      if (node.bit !== undefined || node.bitFrom !== undefined) return;
       if (node.kind === "control" && node.modifiers.some((m) => m.kind === "scale")) return;
       const readout = readControl(node);
       const value = readout.literal.kind === "integer" ? readout.itemValue : readout.literal.kind === "string" ? readout.display : undefined;
       if (value === undefined) return;
-      const edit = editValue(node, value);
-      if ("error" in edit) return;
-      edits.push(edit);
+      const key = valueSpanKey(node);
+      if (key === undefined) return;
+      const group = groups.get(key);
+      if (group) group.push({ node, value });
+      else groups.set(key, [{ node, value }]);
     });
+    const edits: FileEdit[] = [];
+    for (const group of groups.values()) {
+      if (group.length > 1) shared++;
+      const edit = editWrites(group);
+      if ("error" in edit) continue;
+      edits.push(edit);
+    }
     written += edits.length;
     let out: string;
     try {
@@ -115,5 +124,6 @@ test("rewriting every corpus control with the value it already holds leaves ever
     }
   }
   assert.ok(written > 30000, `expected a large write population, got ${written}`);
+  assert.ok(shared > 200, `expected files where several controls share one value, got ${shared}`);
   assert.equal(changed, 0, `write-back was not a no-op:\n${samples.join("\n")}`);
 });

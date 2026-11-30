@@ -1,6 +1,6 @@
 import { enums, rangeModifier, rangeViolation, readControl, scaleModifier } from "./accessor.ts";
-import { editOption, editValue } from "./edit.ts";
-import type { EditFailure, FileEdit } from "./edit.ts";
+import { editWrites, valueSpanKey } from "./edit.ts";
+import type { FileEdit, WriteIntent } from "./edit.ts";
 import type { ControlNode, Diagnostic, GroupNode, Node, ParsedSource } from "./types.ts";
 
 export const controlId = (node: ControlNode): string => `${node.line}:${node.target.name}`;
@@ -360,10 +360,9 @@ export function nodeIndex(parsed: ParsedSource): Map<string, ControlNode | Group
   return map;
 }
 
-function numericEdit(node: ControlNode | GroupNode, value: number): FileEdit | EditFailure {
+function numericEdit(node: ControlNode | GroupNode, value: number): WriteIntent | string {
   const problem = rangeViolation(node, value);
-  if (problem) return { error: problem };
-  return editValue(node, value);
+  return problem ?? { node, value };
 }
 
 /** Turn what the user typed into the form into file edits, or say why it was refused. */
@@ -372,6 +371,8 @@ export function planChanges(parsed: ParsedSource, changes: FormChange[]): Change
   const edits: FileEdit[] = [];
   const rejected: { id: string; reason: string }[] = [];
   const notes: string[] = [];
+  /** Controls sharing one value (the bit fields of a define) have to be written as one edit. */
+  const groups = new Map<string, { ids: string[]; intents: WriteIntent[] }>();
 
   for (const change of changes) {
     const node = index.get(change.id);
@@ -379,23 +380,40 @@ export function planChanges(parsed: ParsedSource, changes: FormChange[]): Change
       rejected.push({ id: change.id, reason: "this row is no longer in the file, reopen the wizard" });
       continue;
     }
-    let edit: FileEdit | EditFailure;
+    let intent: WriteIntent | string;
     if (typeof change.value === "boolean") {
       const on = node.inverted ? !change.value : change.value;
-      edit = editValue(node, on ? 1 : 0);
+      intent = { node, value: on ? 1 : 0 };
     } else if (typeof change.value === "number") {
-      edit = numericEdit(node, change.value);
+      intent = numericEdit(node, change.value);
     } else {
       const option = enums(node).find((o) => o.value === change.value);
-      if (option) edit = editOption(node, option);
-      else if (node.kind === "control" && (node.letter === "y" || node.letter === "s" || node.letter === "a")) edit = editValue(node, change.value);
+      if (option) intent = { node, option };
+      else if (node.kind === "control" && (node.letter === "y" || node.letter === "s" || node.letter === "a")) intent = { node, value: change.value };
       else {
         const num = Number(change.value);
-        edit = Number.isFinite(num) ? numericEdit(node, num) : { error: `"${change.value}" is not a number` };
+        intent = Number.isFinite(num) ? numericEdit(node, num) : `"${change.value}" is not a number`;
       }
     }
+    if (typeof intent === "string") {
+      rejected.push({ id: change.id, reason: intent });
+      continue;
+    }
+    const key = valueSpanKey(node);
+    if (key === undefined) {
+      rejected.push({ id: change.id, reason: node.target?.readOnlyReason ?? "this value spans more than one line" });
+      continue;
+    }
+    const group = groups.get(key) ?? { ids: [], intents: [] };
+    group.ids.push(change.id);
+    group.intents.push(intent);
+    groups.set(key, group);
+  }
+
+  for (const group of groups.values()) {
+    const edit = editWrites(group.intents);
     if ("error" in edit) {
-      rejected.push({ id: change.id, reason: edit.error });
+      for (const id of group.ids) rejected.push({ id, reason: edit.error });
       continue;
     }
     if (edit.note) notes.push(`${edit.name}: ${edit.note}`);

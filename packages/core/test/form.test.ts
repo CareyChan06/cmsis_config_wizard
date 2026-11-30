@@ -73,3 +73,15 @@ test("form changes become file edits, and refused ones say why", () => {
   const gone = planChanges(parsed, [{ id: "999:Nope", value: 1 }]);
   assert.match(gone.rejected[0]?.reason as string, /no longer in the file/);
 });
+
+test("fields of one define changed in the same batch become one write, not two competing ones", () => {
+  const parsed = parseSource([MARKER, "// <o.0..2> DI1 mode <0=> In <1=> Out", "// <o.3..5> DI2 mode <0=> In <1=> Out", "#define DI 0b00000000", END].join("\n"));
+  const ids = buildForm(parsed).items.filter((i) => i.name === "DI").map((i) => i.id);
+  assert.equal(ids.length, 2, "both rows bind the same define");
+
+  const plan = planChanges(parsed, [{ id: ids[0] as string, value: 1 }, { id: ids[1] as string, value: 3 }]);
+  assert.deepEqual(plan.rejected, []);
+  assert.equal(plan.edits.length, 1, "one value can only be written once");
+  assert.equal(plan.edits[0]?.text, "0b00011001", "neither field may clobber the other");
+  assert.equal(plan.edits[0]?.original, "0b00000000");
+});
