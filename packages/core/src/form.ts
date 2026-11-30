@@ -171,6 +171,7 @@ const SKINS: Record<Skin, string> = {
     .head { padding: 12px 16px; border-bottom: 1px solid #dcdcdc; }
     .body { padding: 8px 14px 16px; }
     .row { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+    .row, .help, .bad { padding-left: var(--pad, 7px); }
     .row .label { flex: 1 1 auto; min-width: 0; }
     .row .ctrl { flex: 0 1 auto; min-width: 210px; display: flex; gap: 6px; justify-content: flex-end; }
     .row.ctl { align-items: center; box-sizing: border-box; min-height: 30px; }
@@ -201,7 +202,9 @@ const SKINS: Record<Skin, string> = {
     .head { position: sticky; top: 0; background: var(--vscode-editor-background, #1e1e1e); padding: 14px 0 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .head h1 { font-size: 18px; font-weight: 600; margin: 0; }
     .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
-    .row { padding: 7px 0 9px; border-bottom: 1px solid rgba(128,128,128,.12); }
+    .row { padding: 7px 0 9px; position: relative; }
+    .row, .help, .bad { padding-left: var(--pad, 7px); }
+    .row::after { content: ""; position: absolute; left: var(--pad, 7px); right: 0; bottom: 0; height: 1px; background: rgba(128,128,128,.16); }
     .row .label { font-weight: 500; }
     .row .ctrl { margin-top: 5px; min-height: 29px; display: flex; gap: 8px; align-items: center; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -244,11 +247,19 @@ const SKINS: Record<Skin, string> = {
     .rail a.lvl1 .txt { padding-left: 4ch; }
     .rail a:hover { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-hoverBackground, rgba(128,128,128,.11)); }
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,.17)); }
-    .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px; border-bottom: 1px solid rgba(128,128,128,.10); border-radius: var(--r); }
+    .card { background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-widget-border, #3c3c3c); border-radius: var(--r); padding: 2px 7px 3px; margin: 10px 0; }
+    .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px; position: relative; border-radius: var(--r); }
+    .row, .help, .bad { padding-left: var(--pad, 7px); }
+    /* The divider starts where the row's text starts, so a nested block reads as a shorter stack. */
+    .row::after { content: ""; position: absolute; left: var(--pad, 7px); right: 0; bottom: 0; height: 1px; background: rgba(128,128,128,.16); }
     .row .label { flex: 1 1 auto; min-width: 0; }
     .row .ctrl { flex: 0 1 auto; min-width: 220px; display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
     .row.ctl { align-items: center; box-sizing: border-box; min-height: 36px; }
-    .heading { font-size: 14px; font-weight: 600; margin-top: 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
+    .heading { font-size: 14px; font-weight: 600; margin-top: 10px; scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
+    .card .heading { margin-top: 5px; }
+    .row.heading::after { background: var(--vscode-widget-border, #3c3c3c); }
+    /* Whatever follows a section is its own card, so the row closing one needs no line. */
+    .row.tail::after { background: transparent; }
     .enable .label { font-weight: 500; }
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin: 1px 0 5px; }
     .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
@@ -258,7 +269,10 @@ const SKINS: Record<Skin, string> = {
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; border-radius: var(--r); background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #d4d4d4); border: 1px solid var(--vscode-input-border, transparent); }
     input[type=number]:not(:disabled), input[type=text]:not(:disabled) { border-color: var(--vscode-input-border, #454545); }
     input[disabled], select[disabled] { opacity: .5; }
+    /* The user agent gives a checkbox a 3px margin, which pulls it out of the control column. */
+    input[type=checkbox] { margin: 0; }
     .row.dirty { box-shadow: inset 0 0 0 1px var(--vscode-focusBorder, #0e639c); }
+    .row.dirty::after { background: var(--vscode-focusBorder, #0e639c); }
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .foot .status { flex: 1 1 auto; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     button { font: inherit; padding: 5px 14px; border-radius: var(--r); background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
@@ -267,19 +281,22 @@ const SKINS: Record<Skin, string> = {
   `,
 };
 
-function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }): string {
+function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }, tail = false): string {
   // 7px of breathing room so the changed-row ring never touches the label or the control, plus
   // four characters of the row font per nesting level, which is how deep a level should read.
   const pad = item.depth ? `calc(${item.depth * 4}ch + 7px)` : "7px";
+  const end = tail ? " tail" : "";
   const id = interactive
     ? ` data-id="${escape(item.id)}"${item.parents.length ? ` data-parents="${escape(item.parents.join(" "))}"` : ""}${item.readOnly ? ' data-locked="1"' : ""}`
     : "";
   const jump = link.anchor ? ` id="${link.anchor}"` : "";
   const sect = link.section ? ` data-section="${escape(link.section)}"` : "";
-  const help = item.help.length ? `<div class="help" style="padding-left:${pad}">${item.help.map(escape).join("<br>")}</div>` : "";
-  const bad = item.violation ? `<div class="bad" style="padding-left:${pad}">${escape(item.violation)}</div>` : "";
-  if (item.kind === "note") return `<div class="row note" style="padding-left:${pad}"><span class="label">${escape(item.label)}</span></div>`;
-  if (item.kind === "heading") return `<div class="row heading"${jump} style="padding-left:${pad}"><span class="label">${escape(item.label)}</span></div>${help}`;
+  const help = item.help.length ? `<div class="help" style="--pad:${pad}">${item.help.map(escape).join("<br>")}</div>` : "";
+  const bad = item.violation ? `<div class="bad" style="--pad:${pad}">${escape(item.violation)}</div>` : "";
+  if (item.kind === "note") return `<div class="row note${end}" style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>`;
+  // A title keeps the line under its own description; a bare title at the end of a section needs none.
+  const close = item.kind === "heading" && item.help.length ? "" : end;
+  if (item.kind === "heading") return `<div class="row heading${close}"${jump} style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>${help}`;
 
   const off = item.disabled || item.readOnly ? "disabled" : "";
   let ctrl = "";
@@ -299,8 +316,8 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   const echo = item.valueHint ? `<span class="hint" title="what the file holds right now">= ${escape(item.valueHint)}</span>` : "";
   const hint = `${echo}${scaleNote}`;
   // `ctl` marks a row that holds a widget, which is the row that needs a height all its own.
-  const cls = item.kind === "enable" ? "row ctl enable" : "row ctl";
-  return `<div class="${cls}"${id}${sect} style="padding-left:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
+  const cls = `${item.kind === "enable" ? "row ctl enable" : "row ctl"}${end}`;
+  return `<div class="${cls}"${id}${sect} style="--pad:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
 }
 
 const MODAL_CSS = `
@@ -529,7 +546,24 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
   const interactive = opts.interactive ?? false;
   const { links, rail } = sectionMap(model.items);
   const railOn = rail.length >= RAIL_MIN_HEADINGS && model.items.length >= RAIL_MIN_ITEMS;
-  const rows = model.items.map((item, index) => rowHtml(item, interactive, links[index] as { anchor?: string; section?: string })).join("\n");
+  // Each <h> opens a card and the next heading closes it, so a section reads as one block however
+  // long it is. Rows that come before any heading stay unframed. The row closing a group gets
+  // `tail`, because the card border already separates it from whatever comes next.
+  const groups: { card: boolean; at: number[] }[] = [];
+  model.items.forEach((item, index) => {
+    const open = groups[groups.length - 1];
+    if (item.kind === "heading") groups.push({ card: true, at: [index] });
+    else if (open) (open as { at: number[] }).at.push(index);
+    else groups.push({ card: false, at: [index] });
+  });
+  const rows = groups
+    .map((g) => {
+      const html = g.at
+        .map((index, position) => rowHtml(model.items[index] as FormItem, interactive, links[index] as { anchor?: string; section?: string }, position === g.at.length - 1))
+        .join("\n");
+      return g.card ? `<div class="card">${html}</div>` : html;
+    })
+    .join("\n");
   const railHtml = railOn
     ? `<nav class="rail" id="rail">${rail.map((e) => `<a class="lvl${e.depth}" data-jump="${escape(e.anchor)}" href="#${escape(e.anchor)}" title="${escape(e.label)}"><span class="pend" data-pend-for="${escape(e.anchor)}"></span><span class="txt">${escape(e.label)}</span></a>`).join("")}</nav>`
     : "";

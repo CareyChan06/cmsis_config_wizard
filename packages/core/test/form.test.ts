@@ -174,4 +174,22 @@ test("a form long enough to scroll gets a section rail, a short one does not", (
 test("an <h> labels a block without indenting it, each <e> adds one level", () => {
   const parsed = parseSource([MARKER, "// <h>Group", "// <e>Outer", "//   <e>Inner", "//     <o>A <0-9>", "#define A 1", "//   </e>", "// </e>", "// </h>", END].join("\n"));
   assert.deepEqual(buildForm(parsed).items.map((i) => i.depth), [0, 0, 1, 2]);
+
+  const html = renderFormHtml(buildForm(parsed), { interactive: true });
+  assert.ok(html.includes('style="--pad:calc(4ch + 7px)"'), "a row states its indent once, and the padding reads it from there");
+  assert.match(html, /\.row::after[^{]*\{[^}]*left: *var\(--pad/, "so does its divider, which is why a nested row's line is shorter");
+});
+
+test("each <h> block is framed as one card", () => {
+  const parsed = parseSource([
+    MARKER,
+    "// <o>Loose <0-9>", "#define L 1",
+    "// <h>Inputs", "//   <o>X <0-9>", "#define X 1",
+    "// <h>Outputs", "//   <o>Y <0-9>", "#define Y 1",
+    END,
+  ].join("\n"));
+  const html = renderFormHtml(buildForm(parsed), { interactive: true });
+  assert.equal((html.match(/<div class="card">/g) ?? []).length, 2, "one card per heading, never nested");
+  assert.ok(html.indexOf(">Loose<") < html.indexOf('<div class="card">'), "a row before any heading stays unframed");
+  assert.match(html, /<div class="row ctl tail"/, "the row closing a section is marked, so no line falls between it and its own description");
 });
