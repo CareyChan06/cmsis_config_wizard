@@ -236,3 +236,28 @@ test("BOM is stripped and reported", () => {
   assert.equal(r.bom, true);
   assert.equal(r.region?.markerLine, 0);
 });
+
+test("string parts of one multi-line define bind that define, not a later symbol", () => {
+  const src = [
+    MARKER,
+    "// <h>Inquiry Data",
+    "//   <s0.8>Vendor Identification",
+    "//   <s1.16>Product Identification",
+    "//   <s2.4>Product Revision Level",
+    '#define LUN2_DATA     "Keil    "         \\',
+    '                     "Disk LUN 2      " \\',
+    '                     "1.0 "',
+    "// </h>",
+    "#define BUFFER_SIZE 512",
+    "/* <<< end of configuration section >>> */",
+  ].join("\n");
+  const r = parseSource(src);
+  const strings = controls(r.nodes).filter((c) => c.letter === "s");
+  assert.equal(strings.length, 3);
+  for (const c of strings) {
+    assert.equal(c.target.line, 5);
+    assert.equal(c.target.endLine, 7);
+    assert.equal(c.target.readOnlyReason, "multi-line value");
+  }
+  assert.deepEqual(strings.map((c) => c.size), [8, 16, 4]);
+});

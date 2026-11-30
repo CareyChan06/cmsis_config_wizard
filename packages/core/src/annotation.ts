@@ -35,19 +35,24 @@ export function parseTag(inner: string): Tag | undefined {
   if (closing) {
     const letter = closing[1] as ItemLetter;
     if (!ITEMS.has(letter)) return undefined;
-    return { raw: `<${inner}>`, letter, closing: true, inverted: false, skip: undefined, bit: undefined, bitFrom: undefined, bitTo: undefined, size: undefined, identifier: undefined };
+    return { raw: `<${inner}>`, letter, closing: true, inverted: false, skip: undefined, bit: undefined, bitFrom: undefined, bitTo: undefined, size: undefined, part: undefined, identifier: undefined };
   }
   const m = TAG_RE.exec(inner);
   if (!m) return undefined;
   const letter = m[2] as ItemLetter;
   if (!ITEMS.has(letter)) return undefined;
-  const skip = m[3] ? Number(m[3]) : undefined;
+  const numeric = m[3] ? Number(m[3]) : undefined;
+  const stringItem = letter === "s" || letter === "a";
+  // `<o2>` offsets to the 2nd following code symbol, but `<s2.4>` picks the 2nd
+  // part of one multi-line string define, so it must not offset the binding.
+  const skip = stringItem ? undefined : numeric;
+  const part = stringItem ? numeric : undefined;
   const single = m[4];
   const from = m[5];
   const to = m[6];
   const dotted = single !== undefined ? Number(single) : undefined;
-  const bit = letter === "s" || letter === "a" ? undefined : dotted;
-  const size = letter === "s" || letter === "a" ? dotted : undefined;
+  const bit = stringItem ? undefined : dotted;
+  const size = stringItem ? dotted : undefined;
   return {
     raw: `<${inner}>`,
     letter,
@@ -58,6 +63,7 @@ export function parseTag(inner: string): Tag | undefined {
     bitFrom: from !== undefined ? Number(from) : undefined,
     bitTo: to !== undefined ? Number(to) : undefined,
     size,
+    part,
     identifier: m[7],
   };
 }

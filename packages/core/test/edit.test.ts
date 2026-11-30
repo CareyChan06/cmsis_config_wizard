@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { applyEdits, editOption, editValue, enums, parseSource, previewEdits, walk } from "../src/index.ts";
+import type { ControlNode, EditFailure, FileEdit, ParsedSource } from "../src/index.ts";
+
+const MARKER = "// <<< Use Configuration Wizard in Context Menu >>>";
+const END = "// <<< end of configuration section >>>";
+
+function allControls(parsed: ParsedSource): ControlNode[] {
+  const out: ControlNode[] = [];
+  walk(parsed.nodes, (node) => {
+    if (node.kind === "control") out.push(node);
+  });
+  return out;
+}
+
+function only(parsed: ParsedSource, name: string): ControlNode {
+  const hit = allControls(parsed).find((c) => c.target.name === name);
+  assert.ok(hit, `no control bound to ${name}`);
+  return hit;
+}
+
+function must(edit: FileEdit | EditFailure): FileEdit {
+  if ("error" in edit) assert.fail(`refused: ${edit.error}`);
+  return edit;
+}
+
+test("rewriting a hex macro keeps its base, padding, suffix and column alignment", () => {
+  const parsed = parseSource([MARKER, "// <o>Stack size <0-1024>", "#define STACK     0x0400U   // bytes", END].join("\n"));
+  assert.equal(applyEdits(parsed, [must(editValue(only(parsed, "STACK"), 0x200))]), [MARKER, "// <o>Stack size <0-1024>", "#define STACK     0x0200U   // bytes", END].join("\n"));
+});
+
+test("line endings and the BOM are preserved around an edit", () => {
+  const parsed = parseSource(`\uFEFF${MARKER}\r\n// <q>Flag\r\n#define FLAG 1 /* on */\r\n${END}\r\n`);
+  const out = applyEdits(parsed, [must(editValue(only(parsed, "FLAG"), 0))]);
+  assert.ok(out.startsWith("\uFEFF"));
+  assert.equal(out, `\uFEFF${MARKER}\r\n// <q>Flag\r\n#define FLAG 0 /* on */\r\n${END}\r\n`);
+});
+
+test("a write is refused when the line no longer holds the text the span was taken from", () => {
+  const parsed = parseSource([MARKER, "// <o>Stack size", "#define STACK 0x400", END].join("\n"));
+  const edit = must(editValue(only(parsed, "STACK"), 0x800));
+  parsed.lines[2] = "#define STACK 0x401";
+  assert.throws(() => applyEdits(parsed, [edit]), /no longer holds "0x400"/);
+});
+
+test("two edits covering one value are refused instead of silently merged", () => {
+  const parsed = parseSource([MARKER, "// <o>A", "// <o>B", "#define BOTH 1", END].join("\n"));
+  const controls = allControls(parsed);
+  const a = must(editValue(controls[0] as ControlNode, 0));
+  const b = must(editValue(controls[1] as ControlNode, 1));
+  assert.throws(() => applyEdits(parsed, [a, b]), /cover the same value/);
+});
+
+test("targets without a writable single-line span report why instead of producing an edit", () => {
+  const parsed = parseSource([MARKER, "// <s.8>Vendor", '#define VEND "Keil" \\', '        "MSFT"', "// <q>NoValue", "#define FLAG", END].join("\n"));
+  const multiline = editValue(only(parsed, "VEND"), "ACME");
+  assert.ok("error" in multiline && multiline.error === "multi-line value");
+  const bare = editValue(only(parsed, "FLAG"), 1);
+  assert.ok("error" in bare && bare.error === "#define without a value");
+});
+
+test("an option list writes identifiers verbatim and keeps the current number syntax", () => {
+  const parsed = parseSource([MARKER, "// <o>Mode <0=> Off <0x10=> Hardware <EXT=> External", "#define MODE 0x00", END].join("\n"));
+  const control = only(parsed, "MODE");
+  const options = enums(control);
+  assert.equal(must(editOption(control, options[1] as (typeof options)[number])).text, "0x10");
+  assert.equal(must(editOption(control, options[2] as (typeof options)[number])).text, "EXT");
+});
+
+test("a bit-field write reads the rest of the word before changing the field", () => {
+  const parsed = parseSource([MARKER, "// <o.0..3>Nibble <0-15>", "#define WORD 0xff", END].join("\n"));
+  assert.equal(must(editValue(only(parsed, "WORD"), 2)).text, "0xf2");
+});
+
+test("a lossy scale conversion is carried on the edit for the confirmation step", () => {
+  const parsed = parseSource([MARKER, "// <o>Stack [bytes] <64-4096:8><#/4>", "#define STK 256", END].join("\n"));
+  const edit = must(editValue(only(parsed, "STK"), 999));
+  assert.equal(edit.text, "249");
+  assert.match(edit.note as string, /999 scaled by \/4 is 249\.75, stored as 249/);
+  const [preview] = previewEdits(parsed, [edit]);
+  assert.equal(preview?.before, "#define STK 256");
+  assert.equal(preview?.after, "#define STK 249");
+});
+
+test("one pass can rewrite several controls in the same file", () => {
+  const parsed = parseSource([MARKER, "// <q>One", "#define ONE 1", "// <o>Two", "#define TWO 0x10", END].join("\n"));
+  const a = must(editValue(only(parsed, "ONE"), 0));
+  const b = must(editValue(only(parsed, "TWO"), 0x20));
+  assert.equal(applyEdits(parsed, [b, a]), [MARKER, "// <q>One", "#define ONE 0", "// <o>Two", "#define TWO 0x20", END].join("\n"));
+});

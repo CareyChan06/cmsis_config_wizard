@@ -31,6 +31,8 @@ export interface Tag {
   bitFrom: number | undefined;
   bitTo: number | undefined;
   size: number | undefined;
+  /** Leading digits of `<s0.8>`: which part of a multi-line string define, not a symbol offset. */
+  part: number | undefined;
   identifier: string | undefined;
 }
 

@@ -25,6 +25,10 @@ test("item tags", () => {
   assert.equal(parseTag("o2.4")?.skip, 2);
   assert.equal(parseTag("o2.4")?.bit, 4);
   assert.equal(parseTag("s.126")?.size, 126);
+  assert.equal(parseTag("s.126")?.part, undefined);
+  assert.equal(parseTag("s0.8")?.size, 8);
+  assert.equal(parseTag("s2.4")?.part, 2);
+  assert.equal(parseTag("s2.4")?.skip, undefined);
   assert.equal(parseTag("a.16 PUBLIC_KEY")?.size, 16);
   assert.equal(parseTag("a.16 PUBLIC_KEY")?.identifier, "PUBLIC_KEY");
   assert.equal(parseTag("o MODIFY_THIS")?.identifier, "MODIFY_THIS");
