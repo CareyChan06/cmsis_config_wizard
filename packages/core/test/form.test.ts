@@ -49,6 +49,19 @@ test("locked rows say why, and the renderer never drops a user string into marku
   assert.ok(!html.includes('label">Watchdog timeout <"ms">'));
 });
 
+test("a locked row shows the file's own text, a short lock name, and the reason on its own line", () => {
+  const html = renderFormHtml(buildForm(parseSource([MARKER, "// <o>Watchdog <0-15>", "//   <i>How long before the reset.", "#define WDT (1<<3)", END].join("\n"))), { interactive: true });
+  assert.match(html, /<span class="roval">\(1&lt;&lt;3\)<\/span><span class="ro" title="value expression[^"]*">表达式<\/span>/, "what the file writes, then the kind of lock");
+  assert.match(html, /<div class="help[^>]*>值是表达式，改写它等于替你改代码<br>How long before the reset\./, "the reason leads the block, so one item keeps one divider");
+  assert.match(html, /class="row ctl[^"]* cont"/, "and the row hands its divider to that block");
+  assert.ok(!html.includes("data-role=") && !html.includes("<input") && !html.includes("<select"), "a box nobody can type in only hints that something is broken");
+  assert.ok(!html.includes(">locked<"), "the English word never reaches the panel");
+
+  const bare = renderFormHtml(buildForm(parseSource([MARKER, "// <o>Count <0-9>", "#define CNT", END].join("\n"))), { interactive: true });
+  assert.match(bare, /<span class="ro" title="[^"]*">没有值<\/span>/);
+  assert.ok(!bare.includes('<span class="roval"'), "a macro with no value after it has no text to show");
+});
+
 test("form changes become file edits, and refused ones say why", () => {
   const parsed = parseSource([MARKER, "// <e>Module", "#define MOD_EN 1", "//   <q.4>Enable bit", "#define CFG 0x30", "//   <o>Mode <0=> Off <0x10=> HW", "#define MODE 0x00", "//   <o>Level <1-8>", "#define LEVEL 4", "// </e>", END].join("\n"));
   const { items } = buildForm(parsed);

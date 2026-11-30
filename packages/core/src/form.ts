@@ -211,7 +211,9 @@ const SKINS: Record<Skin, string> = {
     .help { color: #5a5a5a; font-size: 12px; margin: 1px 0 4px; }
     input[type=number], input[type=text], select { font: inherit; padding: 3px 6px; border: 1px solid #b9b9b9; background: #fff; }
     input[disabled], select[disabled] { background: #ededed; color: #7a7a7a; }
-    .ro, .hint { color: #7a7a7a; }
+    .hint { color: #7a7a7a; }
+    .ro { font-size: 11px; color: #7a7a7a; border: 1px solid #c8c8c8; padding: 1px 5px; }
+    .roval { font-family: Consolas, monospace; font-size: 12px; color: #5a5a5a; overflow-wrap: anywhere; }
     .badhint { color: #b5342c; font-size: 12px; margin-right: 6px; }
     .layout { display: flex; gap: 16px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
@@ -247,7 +249,10 @@ const SKINS: Record<Skin, string> = {
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin-top: 3px; padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; background: var(--vscode-input-background, #3c3c3c); color: inherit; border: 1px solid var(--vscode-input-border, transparent); }
     input[disabled], select[disabled] { opacity: .55; }
-    .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .hint { color: var(--vscode-descriptionForeground, #9d9d9d); }
+    /* A locked row names its lock in a chip, with the file's own text standing in for the box. */
+    .ro { font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); border: 1px solid var(--vscode-widget-border, #3c3c3c); padding: 1px 5px; }
+    .roval { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); overflow-wrap: anywhere; }
     .badhint { color: var(--vscode-errorForeground, #f48771); margin-right: 6px; }
     .layout { display: flex; gap: 20px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
@@ -299,7 +304,10 @@ const SKINS: Record<Skin, string> = {
     .row.tail::after { background: transparent; }
     .enable .label { font-weight: 500; }
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin: 1px 0 4px var(--pad, 7px); padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
-    .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
+    .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
+    /* A locked row names its lock in a chip, with the file's own text standing in for the box. */
+    .ro { font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); border: 1px solid var(--vscode-widget-border, #3c3c3c); border-radius: var(--r); padding: 1px 5px; }
+    .roval { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); overflow-wrap: anywhere; }
     .badhint { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin-right: 6px; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
@@ -320,6 +328,31 @@ const SKINS: Record<Skin, string> = {
   `,
 };
 
+/**
+ * A locked row is shown as text plus a two-character chip, and the English reason stays in the
+ * tooltip. The sentence is what the user reads; the value itself is already on the row, so it is
+ * not repeated here.
+ */
+function lockNote(reason: string): { chip: string; text: string } {
+  const line = /^line (\d+) `([\s\S]*?)` has no/.exec(reason);
+  if (line) {
+    const written = (line[2] as string).trim() || "空白";
+    return { chip: "无值行", text: `它下面那行（第 ${line[1]} 行）只有 ${written}，没有可改的数值` };
+  }
+  if (reason === "no code symbol follows the annotation") return { chip: "没绑定", text: "注解后面找不到代码符号，没有可改的值" };
+  if (/#define without a value|^no value$|^empty value$/.test(reason)) return { chip: "没有值", text: "这个宏后面没有写值" };
+  const span = /^the value spans lines (\d+)\.\.(\d+)/.exec(reason);
+  if (span) return { chip: "跨行值", text: `这个值写在第 ${span[1]} 到 ${span[2]} 行，一次替换装不下` };
+  if (/^value expression/.test(reason)) return { chip: "表达式", text: "值是表达式，改写它等于替你改代码" };
+  if (/cannot edit a symbol value/.test(reason)) return { chip: "宏名", text: "它的值是另一个宏的名字，改它得先动那个宏" };
+  if (/cannot edit a char value/.test(reason)) return { chip: "字符", text: "值是字符常量，向导不改写" };
+  if (/cannot edit a array value/.test(reason)) return { chip: "数组", text: "值是数组，一次替换装不下" };
+  if (/has no <\/c>/.test(reason)) return { chip: "代码块", text: "这一段没写 </c>，判不出要改哪些行" };
+  if (/covers no lines/.test(reason)) return { chip: "代码块", text: "跳过之后到 </c> 之间已经没有代码行" };
+  if (/covers only annotation lines/.test(reason)) return { chip: "代码块", text: "这一段里只有注解行，没有代码可改" };
+  return { chip: "只读", text: reason };
+}
+
 function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }, tail = false, echoMode: EchoMode = "auto"): string {
   // 7px of breathing room so the changed-row ring never touches the label or the control, plus
   // four characters of the row font per nesting level, which is how deep a level should read.
@@ -330,16 +363,23 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
     : "";
   const jump = link.anchor ? ` id="${link.anchor}"` : "";
   const sect = link.section ? ` data-section="${escape(link.section)}"` : "";
+  // A locked row answers for itself on the block's first line, above whatever `<i>` text the annotation carries.
+  const lock = item.readOnly === undefined ? undefined : { reason: item.readOnly, note: lockNote(item.readOnly) };
+  const lines = lock ? [escape(lock.note.text), ...item.help.map(escape)] : item.help.map(escape);
   // A divider closes an item, so it belongs to the last block of that item: the warning if there is one, else the description.
-  const help = item.help.length ? `<div class="help${item.violation || tail ? " tail" : ""}" style="--pad:${pad}">${item.help.map(escape).join("<br>")}</div>` : "";
+  const help = lines.length ? `<div class="help${item.violation || tail ? " tail" : ""}" style="--pad:${pad}">${lines.join("<br>")}</div>` : "";
   const bad = item.violation ? `<div class="bad${tail ? " tail" : ""}" style="--pad:${pad}">${escape(item.violation)}</div>` : "";
-  const cont = item.help.length || item.violation ? " cont" : "";
+  const cont = lines.length || item.violation ? " cont" : "";
   if (item.kind === "note") return `<div class="row note${end}" style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>`;
   if (item.kind === "heading") return `<div class="row heading${end}${cont}"${jump} style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>${help}`;
 
-  const off = item.disabled || item.readOnly ? "disabled" : "";
+  const off = item.disabled ? "disabled" : "";
   let ctrl = "";
-  if (item.checked !== undefined) {
+  if (lock) {
+    // No widget: a greyed-out box only hints that something is broken. The file's own text stands where the
+    // value was and the chip names the kind of lock, so the reason is visible without hovering.
+    ctrl = `${item.value.trim() ? `<span class="roval">${escape(item.value)}</span>` : ""}<span class="ro" title="${escape(lock.reason)}">${lock.note.chip}</span>`;
+  } else if (item.checked !== undefined) {
     ctrl = `<input type="checkbox" data-role="check" ${item.checked ? "checked " : ""}${off}>`;
   } else if (item.options) {
     const opts = item.options.map((o) => `<option value="${escape(o.value)}" ${o.selected ? "selected" : ""}>${escape(o.text)}</option>`).join("");
@@ -351,15 +391,15 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
     // hold 0xDD at all. The declared range is checked by the core, not by the browser.
     ctrl = `<input type="text" data-role="value" value="${escape(item.numberText ?? "")}" style="width:120px" ${off}>`;
   }
-  const why = item.readOnly ? `<span class="ro" title="${escape(item.readOnly)}">locked</span>` : "";
   const scaleNote = item.number?.scale ? `<span class="hint" title="what you type is scaled by ${escape(item.number.scale)} before it reaches the file">stored ${escape(item.number.scale)}</span>` : "";
   // auto keeps the second reading only where the box number is not what the file holds, which is a scaled row.
   const other = item.valueHint && (echoMode === "always" || (echoMode === "auto" && item.number?.scale !== undefined)) ? item.valueHint : undefined;
   const echo = other ? `<span class="hint" title="the box's number read in the other base">= ${escape(other)}</span>` : "";
-  const hint = `${echo}${scaleNote}`;
+  // The two readings describe the box, and a locked row has no box.
+  const hint = lock ? "" : `${echo}${scaleNote}`;
   // `ctl` marks a row that holds a widget, which is the row that needs a height all its own.
   const cls = `${item.kind === "enable" ? "row ctl enable" : "row ctl"}${end}${cont}`;
-  return `<div class="${cls}"${id}${sect} style="--pad:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
+  return `<div class="${cls}"${id}${sect} style="--pad:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}</span></div>${help}${bad}`;
 }
 
 const MODAL_CSS = `
@@ -421,7 +461,7 @@ const CLIENT = `
       input.addEventListener("change", () => {
         for (const child of document.querySelectorAll('[data-parents~="' + id + '"]')) {
           const childInput = child.querySelector("[data-role]");
-          if (childInput) childInput.disabled = !input.checked || child.dataset.locked === "1";
+          if (childInput) childInput.disabled = !input.checked;
         }
       });
     }
@@ -654,7 +694,7 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
 <html lang="en"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
 <style>${SKINS[variant]}${MODAL_CSS}</style></head>
 <body><div class="wrap">
-<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${model.items.length} items · ${locked} locked</div></div>${interactive ? `<button class="ghost" id="refresh" title="重新读取这个文件；面板里还没写回的输入会被丢弃">Refresh</button>` : ""}</div>
+<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${model.items.length} items · ${locked} 项只读</div></div>${interactive ? `<button class="ghost" id="refresh" title="重新读取这个文件；面板里还没写回的输入会被丢弃">Refresh</button>` : ""}</div>
 <div class="body${railOn ? " layout" : ""}">${railHtml}<div class="main">
 ${rows}
 </div></div>
