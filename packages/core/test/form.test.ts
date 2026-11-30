@@ -189,7 +189,7 @@ test("each <h> block is framed as one card", () => {
     END,
   ].join("\n"));
   const html = renderFormHtml(buildForm(parsed), { interactive: true });
-  assert.equal((html.match(/<div class="card">/g) ?? []).length, 2, "one card per heading, never nested");
-  assert.ok(html.indexOf(">Loose<") < html.indexOf('<div class="card">'), "a row before any heading stays unframed");
+  assert.equal((html.match(/<div class="sect">/g) ?? []).length, 2, "one framed section per heading, never nested");
+  assert.ok(html.indexOf(">Loose<") < html.indexOf('<div class="sect">'), "a row before any heading stays unframed");
   assert.match(html, /<div class="row ctl tail"/, "the row closing a section is marked, so no line falls between it and its own description");
 });

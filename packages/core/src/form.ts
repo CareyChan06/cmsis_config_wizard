@@ -247,7 +247,7 @@ const SKINS: Record<Skin, string> = {
     .rail a.lvl1 .txt { padding-left: 4ch; }
     .rail a:hover { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-hoverBackground, rgba(128,128,128,.11)); }
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,.17)); }
-    .card { background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-widget-border, #3c3c3c); border-radius: var(--r); padding: 2px 7px 3px; margin: 10px 0; }
+    .sect { background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-widget-border, #3c3c3c); border-radius: var(--r); padding: 2px 7px 3px; margin: 10px 0; }
     .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px; position: relative; border-radius: var(--r); }
     .row, .help, .bad { padding-left: var(--pad, 7px); }
     /* The divider starts where the row's text starts, so a nested block reads as a shorter stack. */
@@ -256,7 +256,7 @@ const SKINS: Record<Skin, string> = {
     .row .ctrl { flex: 0 1 auto; min-width: 220px; display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
     .row.ctl { align-items: center; box-sizing: border-box; min-height: 36px; }
     .heading { font-size: 14px; font-weight: 600; margin-top: 10px; scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
-    .card .heading { margin-top: 5px; }
+    .sect .heading { margin-top: 5px; }
     .row.heading::after { background: var(--vscode-widget-border, #3c3c3c); }
     /* Whatever follows a section is its own card, so the row closing one needs no line. */
     .row.tail::after { background: transparent; }
@@ -561,7 +561,7 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
       const html = g.at
         .map((index, position) => rowHtml(model.items[index] as FormItem, interactive, links[index] as { anchor?: string; section?: string }, position === g.at.length - 1))
         .join("\n");
-      return g.card ? `<div class="card">${html}</div>` : html;
+      return g.card ? `<div class="sect">${html}</div>` : html;
     })
     .join("\n");
   const railHtml = railOn
