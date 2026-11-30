@@ -44,7 +44,7 @@ export interface Annotation {
   codeLine: number | undefined;
 }
 
-export type TargetKind = "define" | "bare-define" | "assignment" | "unbound";
+export type TargetKind = "define" | "bare-define" | "assignment" | "literal" | "unbound";
 
 export interface Target {
   kind: TargetKind;

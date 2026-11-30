@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseModifier, parseTag } from "../src/annotation.ts";
+import { parseModifier, parseTag, readComment, type CommentState } from "../src/annotation.ts";
 import type { Modifier } from "../src/types.ts";
 
 const mod = (inner: string): Modifier | undefined => parseModifier(inner, `<${inner}>`);
@@ -62,4 +62,18 @@ test("enum, scale and format modifiers", () => {
   assert.equal(scale(mod("#-1")), "-1");
   assert.equal(mod("f.h")?.kind, "format");
   assert.equal(mod("b"), undefined);
+});
+
+test("block comments close on a terminator-only line", () => {
+  const state: CommentState = { inBlock: false };
+  const read = (line: string) => {
+    const found = readComment(line, state);
+    return { text: found?.text, whole: found?.whole, inBlock: state.inBlock };
+  };
+  assert.deepEqual(read("/**"), { text: "", whole: true, inBlock: true });
+  assert.deepEqual(read(" * @brief Grayscale Configuration"), { text: "@brief Grayscale Configuration", whole: true, inBlock: true });
+  assert.deepEqual(read(" */"), { text: "", whole: true, inBlock: false });
+  assert.deepEqual(read("#define LCD_GRAYSCALE_DISABLE 0 /**< monochrome mode */"), { text: undefined, whole: undefined, inBlock: false });
+  assert.deepEqual(read("// <o> Grayscale Mode"), { text: "<o> Grayscale Mode", whole: true, inBlock: false });
+  assert.deepEqual(read("/* note */ int setup(void);"), { text: "note ", whole: false, inBlock: false });
 });

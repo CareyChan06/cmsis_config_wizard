@@ -134,14 +134,12 @@ export function readComment(line: string, state: CommentState): { text: string; 
   if (!state.inBlock && !opening) {
     return /^\s*\/\//.test(line) ? { text: line.replace(/^\s*\/\/+\s?/, ""), whole: true } : undefined;
   }
-  const body = opening ? line.slice(line.indexOf("/*") + 2) : line.replace(/^[\t ]*\*?[\t ]?/, "");
-  const close = body.indexOf("*/");
-  if (close < 0) {
-    state.inBlock = true;
-    return { text: body, whole: true };
-  }
-  state.inBlock = false;
-  return { text: body.slice(0, close), whole: body.slice(close + 2).trim().length === 0 };
+  // Look for the terminator in the raw line: a doc bullet is " * " with a space, so it never reads as */.
+  const head = opening ? line.slice(line.indexOf("/*") + 2) : line;
+  const close = head.indexOf("*/");
+  state.inBlock = close < 0;
+  const body = close < 0 ? head : head.slice(0, close);
+  return { text: body.replace(/^[\t ]*\*?[\t ]?/, ""), whole: state.inBlock || head.slice(close + 2).trim().length === 0 };
 }
 
 /** The comment text of every wholly-comment line in [from,to); undefined where the line holds code. */

@@ -1,5 +1,6 @@
 import type { Target, TargetKind } from "./types.ts";
 import { commentTexts } from "./annotation.ts";
+import { parseLiteral } from "./values.ts";
 
 const DIRECTIVE_RE = /^#\s*(if|ifdef|ifndef|else|elif|endif|include|undef|pragma|error|warning|line|import|embed)\b/;
 const DEFINE_RE = /^#\s*define\s+([A-Za-z_][A-Za-z0-9_%]*)([ \t]*)([^\r\n]*)$/;
@@ -8,6 +9,8 @@ const IDENT = "[A-Za-z_][A-Za-z0-9_]*";
 const LVALUE_RE = new RegExp(`^(${IDENT}(?:\\s*(?:\\.|->)\\s*${IDENT}|\\s*\\[[^\\]]*\\])*)\\s*=\\s*(.+)$`);
 /** `static const uint32_t timeout = 500;` — the type words are dropped, the name is what the annotation binds to. */
 const DECL_RE = new RegExp(`^(${IDENT}(?:\\s+${IDENT})*)(?:\\s+|\\s*\\*+\\s*)(${IDENT})\\s*(?:\\[[^\\]]*\\]\\s*)?=\\s*(.+)$`);
+/** A whole statement that is one literal, which is how a command table element reads: `0xA0,`. */
+const BARE_RE = /^("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;]+)(\s*[,;])?$/;
 
 export interface CodeSymbol {
   kind: TargetKind;
@@ -54,7 +57,22 @@ function stripTrailingComment(text: string): string {
   return text;
 }
 
-export function scanSymbols(lines: string[], from: number, to: number): CodeSymbol[] {
+export interface ScanResult {
+  symbols: CodeSymbol[];
+  /** The first code line after the last symbol that carries no value the wizard can rewrite. */
+  stop: { line: number; text: string } | undefined;
+}
+
+export interface Binding {
+  symbol: CodeSymbol | undefined;
+  stop: { line: number; text: string } | undefined;
+}
+
+/**
+ * The spec binds an annotation to the next code symbol, so the walk ends at the first
+ * code line that holds no rewritable value rather than hunting for one further down.
+ */
+export function scan(lines: string[], from: number, to: number, bounded = true): ScanResult {
   const found: CodeSymbol[] = [];
   const comments = commentTexts(lines, from, to);
   for (let i = from; i < to; i++) {
@@ -141,8 +159,33 @@ export function scanSymbols(lines: string[], from: number, to: number): CodeSymb
       });
       continue;
     }
+    const bare = BARE_RE.exec(statement);
+    if (bare) {
+      const token = bare[1] as string;
+      if (parseLiteral(token).kind !== "expression") {
+        found.push({
+          kind: "literal",
+          name: "",
+          line: i,
+          endLine: i,
+          valueStart: lead,
+          valueEnd: lead + token.length,
+          valueRaw: token,
+          multiline: false,
+        });
+        continue;
+      }
+    }
+    // Nothing rewritable on the next code line: the annotation has no value to modify.
+    if (!bounded) continue;
+    return { symbols: found, stop: { line: i, text: line.trim() || statement } };
   }
-  return found;
+  return { symbols: found, stop: undefined };
+}
+
+/** The symbols in [from,to) with the boundary disabled, for named lookups and whole-file scans. */
+export function scanSymbols(lines: string[], from: number, to: number): CodeSymbol[] {
+  return scan(lines, from, to, false).symbols;
 }
 
 function needsContinuation(value: string): boolean {
@@ -184,7 +227,14 @@ function guardInfo(lines: string[], defineLine: number): { guarded: boolean; gua
   return { guarded: guardStart !== undefined, guardStart, blockEnd };
 }
 
-export function toTarget(symbol: CodeSymbol | undefined, lines: string[]): Target {
+/** Why the walk stopped: a code line that carries no value the wizard could rewrite. */
+function stopReason(stop: { line: number; text: string } | undefined): string {
+  if (!stop) return "no code symbol follows the annotation";
+  const text = stop.text.length > 60 ? `${stop.text.slice(0, 57)}...` : stop.text;
+  return `line ${stop.line + 1} \`${text}\` is not a #define or an assignment with a value`;
+}
+
+export function toTarget(symbol: CodeSymbol | undefined, lines: string[], stop?: { line: number; text: string }): Target {
   if (!symbol) {
     return {
       kind: "unbound",
@@ -197,7 +247,7 @@ export function toTarget(symbol: CodeSymbol | undefined, lines: string[]): Targe
       guarded: false,
       guardStart: undefined,
       blockEnd: undefined,
-      readOnlyReason: "no code symbol follows the annotation",
+      readOnlyReason: stopReason(stop),
     };
   }
   const guard = guardInfo(lines, symbol.line);
@@ -222,12 +272,9 @@ export function toTarget(symbol: CodeSymbol | undefined, lines: string[]): Targe
   };
 }
 
-export function bindByOffset(lines: string[], from: number, to: number, skip: number, identifier: string | undefined): CodeSymbol | undefined {
-  const symbols = scanSymbols(lines, from, to);
-  if (identifier) {
-    const hit = symbols.find((s) => s.name === identifier);
-    if (hit) return hit;
-    return undefined;
-  }
-  return symbols[skip];
+export function bindByOffset(lines: string[], from: number, to: number, skip: number, identifier: string | undefined): Binding {
+  // A named lookup cannot pick up the wrong symbol, so it is free to search past the boundary.
+  if (identifier) return { symbol: scanSymbols(lines, from, to).find((s) => s.name === identifier), stop: undefined };
+  const result = scan(lines, from, to);
+  return { symbol: result.symbols[skip], stop: result.symbols.length > skip ? undefined : result.stop };
 }

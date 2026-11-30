@@ -99,8 +99,10 @@ export function parseSource(text: string): ParsedSource {
   const firstLine = region.markerLine + 1;
   const lastLine = region.endLine !== undefined ? region.endLine - 1 : region.end;
 
-  const bind = (tag: Tag, line: number) =>
-    toTarget(bindByOffset(lines, line + 1, lastLine + 1, tag.skip ?? 0, tag.identifier), lines);
+  const bind = (tag: Tag, line: number) => {
+    const { symbol, stop } = bindByOffset(lines, line + 1, lastLine + 1, tag.skip ?? 0, tag.identifier);
+    return toTarget(symbol, lines, stop);
+  };
 
   const openGroup = (tag: Tag, line: number, column: number): void => {
     const group: GroupNode = {

@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { scanSymbols, toTarget } from "../src/binding.ts";
+import { bindByOffset, scan as scanNear, scanSymbols, toTarget } from "../src/binding.ts";
 import { splitLines } from "../src/model.ts";
 
 const scan = (src: string) => {
   const { lines } = splitLines(src);
   return { lines, symbols: scanSymbols(lines, 0, lines.length) };
+};
+
+const near = (src: string) => {
+  const { lines } = splitLines(src);
+  const { symbols, stop } = scanNear(lines, 0, lines.length);
+  return { lines, symbols, stop };
 };
 
 test("define with irregular spacing and column-aligned value", () => {
@@ -104,4 +110,34 @@ test("preprocessor guards and braces are not code symbols", () => {
 test("unbound control reports a reason", () => {
   const { lines } = scan("// nothing here\n");
   assert.equal(toTarget(undefined, lines).readOnlyReason, "no code symbol follows the annotation");
+});
+
+test("the walk stops at the first code line that carries no value", () => {
+  const { lines, symbols, stop } = near([
+    "            // <o> RST low pulse time (ms)",
+    "            if (_lcd_ctx.state_timer >= 20)",
+    "            {",
+    "                _lcd_ctx.state = LCD_STATE_RST_PULSE_HIGH;",
+    "            }",
+  ].join("\n"));
+  assert.equal(symbols.length, 0);
+  assert.equal(stop?.line, 1);
+  const target = toTarget(symbols[0], lines, stop);
+  assert.equal(target.kind, "unbound");
+  assert.match(target.readOnlyReason ?? "", /line 2 `if \(_lcd_ctx\.state_timer >= 20\)`/);
+});
+
+test("a bare literal statement is the code symbol the annotation binds to", () => {
+  const { lines, symbols } = near("                0xA0,  // ADC select\n");
+  const s = symbols[0];
+  assert.equal(s?.kind, "literal");
+  assert.equal(s?.valueRaw, "0xA0");
+  assert.equal((lines[0] as string).slice(s?.valueStart, s?.valueEnd), "0xA0");
+});
+
+test("a named lookup still finds its symbol past a foreign statement", () => {
+  const { lines } = splitLines(["if (setup) {", "    run();", "}", "#define MODIFY_THIS  3000", ""].join("\n"));
+  const found = bindByOffset(lines, 0, lines.length, 0, "MODIFY_THIS");
+  assert.equal(found.symbol?.name, "MODIFY_THIS");
+  assert.equal(found.stop, undefined);
 });

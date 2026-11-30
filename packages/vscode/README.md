@@ -44,12 +44,14 @@
 - 关闭标签 `</h>` `</e>`，跳过偏移 `<n>`，具名标识符 `<o Name>`。
 - 修饰符：范围 `<1-100>`、缩放 `<#*8>` `<#/4>`、格式 `<f.d>` `<f.h>` `<f.o>` `<f.b>`、选项列表 `<0=> Off <0x10=> Hardware <EXT=> External`。
 - 一行里多个项（`<q.0> Ir <q.1> Is`）拆成各自的行，写回时合成一次。
-- 目标可以是 `#define`，也可以是代码里的赋值和常量声明（`cfg.mode = 0;`、`static const uint32_t TIMEOUT_MS = 500;`）。
+- 目标可以是 `#define`，也可以是代码里的赋值和常量声明（`cfg.mode = 0;`、`static const uint32_t TIMEOUT_MS = 500;`），以及整行只有一个字面量的 code symbol（初始化列表里的 `0xA0,`）。
+- 按规范只绑注解后面的第一个 code symbol：中间的空白、注释、`{`/`}`、预处理指令可以跨过，遇到真正改不了写的代码行就停在那里，并把那一行写进只读原因。
 
 ## 有意只读的内容
 
 | 情况 | 原因 |
 | --- | --- |
+| 注解后面紧跟的不是值（`if (t >= 20)`、`_Lcd_WriteCmd(0x2F);`） | 那一行没有 code symbol，越过它去绑远处就是绑错 |
 | 注释掉的 `#define` | 不是当前生效的值 |
 | 没有值的 `#define FLAG` | 没有可写的字面量 |
 | 跨行的值（多行字符串续行） | 单个 span 装不下 |
@@ -62,7 +64,7 @@
 ## 安装 vsix
 
 ```
-code --install-extension cmsis-config-wizard-0.1.0.vsix
+code --install-extension cmsis-config-wizard-0.1.1.vsix
 ```
 
 ## 打包

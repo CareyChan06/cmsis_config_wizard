@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyEdits, editOption, editValue, editWrites, enums, parseSource, previewEdits, walk } from "../src/index.ts";
+import { applyEdits, buildForm, editOption, editValue, editWrites, enums, parseSource, planChanges, previewEdits, walk } from "../src/index.ts";
 import type { ControlNode, EditFailure, FileEdit, ParsedSource } from "../src/index.ts";
 
 const MARKER = "// <<< Use Configuration Wizard in Context Menu >>>";
@@ -109,4 +109,34 @@ test("an annotation in a block comment writes back the same bytes", () => {
   const fence = (text: string): string => `/* <<< ${text} >>> */`;
   const parsed = parseSource([fence("Use Configuration Wizard in Context Menu"), "/* <o>Stack size <0-1024> */", "#define STACK     0x0400U   // bytes", fence("end of configuration section")].join("\n"));
   assert.equal(applyEdits(parsed, [must(editValue(only(parsed, "STACK"), 0x200))]), [fence("Use Configuration Wizard in Context Menu"), "/* <o>Stack size <0-1024> */", "#define STACK     0x0200U   // bytes", fence("end of configuration section")].join("\n"));
+});
+
+test("two bit fields on one command byte inside an array write as a single edit", () => {
+  const parsed = parseSource([
+    MARKER,
+    "// <h> Mode Set",
+    "//   <o.2> BE: Booster Efficiency <0=> Level 1 <1=> Level 2",
+    "//   <o.4..7> FR: Frame Rate <5=> 63Hz <0xE=> 113Hz",
+    "                0xE0,",
+    "// </h>",
+    END,
+  ].join("\n"));
+  const form = buildForm(parsed, "dal_lcd.c");
+  const be = form.items.find((i) => i.label.startsWith("BE"));
+  const fr = form.items.find((i) => i.label.startsWith("FR"));
+  assert.ok(be && fr, "both bit fields should bind to the command byte");
+  assert.equal(be.value, "Level 1");
+  assert.equal(fr.value, "113Hz");
+  const plan = planChanges(parsed, [{ id: be.id, value: "1" }, { id: fr.id, value: "5" }]);
+  assert.deepEqual(plan.rejected, []);
+  assert.equal(plan.edits.length, 1);
+  assert.equal(applyEdits(parsed, plan.edits), [
+    MARKER,
+    "// <h> Mode Set",
+    "//   <o.2> BE: Booster Efficiency <0=> Level 1 <1=> Level 2",
+    "//   <o.4..7> FR: Frame Rate <5=> 63Hz <0xE=> 113Hz",
+    "                0x54,",
+    "// </h>",
+    END,
+  ].join("\n"));
 });
