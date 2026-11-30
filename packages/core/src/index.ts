@@ -4,9 +4,14 @@ export { isAnnotationLine, parseModifier, parseTag, tokenize } from "./annotatio
 export { scanSymbols } from "./binding.ts";
 export { formatInteger, parseLiteral, parseNumber } from "./values.ts";
 export type { IntegerSyntax, Literal } from "./values.ts";
+export { buildForm, renderFormHtml } from "./form.ts";
+export type { FormItem, FormModel, FormNumber, FormOption } from "./form.ts";
 export {
   enums,
   fieldOf,
+  formatModifier,
+  rangeModifier,
+  scaleModifier,
   fieldValue,
   fromDisplay,
   matchEnum,

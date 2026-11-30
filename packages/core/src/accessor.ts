@@ -47,15 +47,15 @@ export function withFieldValue(value: number, field: FieldSpec, next: number): n
 
 
 
-function scaleModifier(node: Node): Extract<Modifier, { kind: "scale" }> | undefined {
+export function scaleModifier(node: Node): Extract<Modifier, { kind: "scale" }> | undefined {
   return MODIFIERS(node).find((m): m is Extract<Modifier, { kind: "scale" }> => m.kind === "scale");
 }
 
-function rangeModifier(node: Node): Extract<Modifier, { kind: "range" }> | undefined {
+export function rangeModifier(node: Node): Extract<Modifier, { kind: "range" }> | undefined {
   return MODIFIERS(node).find((m): m is Extract<Modifier, { kind: "range" }> => m.kind === "range");
 }
 
-function formatModifier(node: Node): Extract<Modifier, { kind: "format" }> | undefined {
+export function formatModifier(node: Node): Extract<Modifier, { kind: "format" }> | undefined {
   return MODIFIERS(node).find((m): m is Extract<Modifier, { kind: "format" }> => m.kind === "format");
 }
 

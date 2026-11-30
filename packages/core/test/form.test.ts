@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { buildForm, parseSource, renderFormHtml } from "../src/index.ts";
+import type { FormItem } from "../src/index.ts";
+
+const MARKER = "// <<< Use Configuration Wizard in Context Menu >>>";
+const END = "// <<< end of configuration section >>>";
+
+function pick(items: FormItem[], label: string): FormItem {
+  const hit = items.find((i) => i.label === label);
+  assert.ok(hit, `no form row labelled ${label}`);
+  return hit;
+}
+
+test("an unchecked enable block disables its rows the way uVision greys them", () => {
+  const parsed = parseSource([MARKER, "// <e>Timer features", "//   <o>Tick <1-100>", "//   <q>Use wall clock", "// </e>", "#define TIMER_EN 0", END].join("\n"));
+  const { items } = buildForm(parsed);
+  assert.equal(pick(items, "Timer features").kind, "enable");
+  assert.equal(pick(items, "Timer features").checked, false);
+  assert.equal(pick(items, "Tick").disabled, true);
+  assert.equal(pick(items, "Use wall clock").disabled, true);
+});
+
+test("a checked enable block leaves its rows writable and its own checkbox reflects the value", () => {
+  const parsed = parseSource([MARKER, "// <e>Timer features", "//   <o>Tick <1-100>", "// </e>", "#define TIMER_EN 1", END].join("\n"));
+  const { items } = buildForm(parsed);
+  assert.equal(pick(items, "Timer features").checked, true);
+  assert.equal(pick(items, "Tick").disabled, false);
+});
+
+test("inverted enable blocks read their checkbox the other way round", () => {
+  const source = [MARKER, "// <!e>Debug output is off", "//   <o>Baud <9600-115200>", "// </e>", "#define DEBUG_OFF $", END];
+  const off = (value: string): FormItem => {
+    const { items } = buildForm(parseSource(source.join("\n").replace("$", value)));
+    return pick(items, "Debug output is off");
+  };
+  assert.equal(off("0").checked, true);
+  assert.equal(off("1").checked, false);
+});
+
+test("locked rows say why, and the renderer never drops a user string into markup", () => {
+  const parsed = parseSource([MARKER, '// <o>Watchdog timeout <"ms"> <0-15>', "#define WDT (1<<3)", END].join("\n"));
+  const { items } = buildForm(parsed);
+  const row = pick(items, 'Watchdog timeout <"ms">');
+  assert.equal(row.readOnly, 'value expression "(1<<3)" is recognised but never rewritten');
+  const html = renderFormHtml({ title: "t", items, diagnostics: [] }, { variant: "vscode" });
+  assert.ok(html.includes("Watchdog timeout &lt;&quot;ms&quot;&gt;"));
+  assert.ok(!html.includes('label">Watchdog timeout <"ms">'));
+});
