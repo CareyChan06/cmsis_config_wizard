@@ -171,11 +171,7 @@ test("a form long enough to scroll gets a section rail, a short one does not", (
   assert.ok(!short.includes("data-pend-for="));
 });
 
-test("every row states its depth so the panel can paint indent guides", () => {
+test("an <h> labels a block without indenting it, each <e> adds one level", () => {
   const parsed = parseSource([MARKER, "// <h>Group", "// <e>Outer", "//   <e>Inner", "//     <o>A <0-9>", "#define A 1", "//   </e>", "// </e>", "// </h>", END].join("\n"));
-  const rows = buildForm(parsed).items;
-  assert.deepEqual(rows.map((i) => i.depth), [0, 0, 1, 2], "an <h> names a block without indenting it, each <e> adds one level");
-  const html = renderFormHtml(buildForm(parsed), { interactive: true });
-  for (const depth of [0, 1, 2]) assert.ok(html.includes(`--d:${depth}`), `no row reports depth ${depth}`);
-  assert.match(html, /\.row::before[^{]*\{[^}]*repeating-linear-gradient/, "the guide is drawn on each row, so the column stacks continuously down a block");
+  assert.deepEqual(buildForm(parsed).items.map((i) => i.depth), [0, 0, 1, 2]);
 });

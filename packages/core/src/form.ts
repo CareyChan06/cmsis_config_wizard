@@ -173,9 +173,8 @@ const SKINS: Record<Skin, string> = {
     .row { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
     .row .label { flex: 1 1 auto; min-width: 0; }
     .row .ctrl { flex: 0 1 auto; min-width: 210px; display: flex; gap: 6px; justify-content: flex-end; }
+    .row.ctl { align-items: center; box-sizing: border-box; min-height: 30px; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .row, .help, .bad { position: relative; }
-    .row::before, .help::before, .bad::before { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: calc(var(--d, 0) * 4ch); background: repeating-linear-gradient(to right, transparent 0 calc(4ch - 1px), #dcdcdc calc(4ch - 1px) 4ch); pointer-events: none; }
     .heading { font-weight: 600; font-size: 14px; margin-top: 12px; border-bottom: 1px solid #e3e3e3; }
     .help { color: #5a5a5a; font-size: 12px; margin: 1px 0 4px; }
     input[type=number], input[type=text], select { font: inherit; padding: 3px 6px; border: 1px solid #b9b9b9; background: #fff; }
@@ -204,10 +203,8 @@ const SKINS: Record<Skin, string> = {
     .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     .row { padding: 7px 0 9px; border-bottom: 1px solid rgba(128,128,128,.12); }
     .row .label { font-weight: 500; }
-    .row .ctrl { margin-top: 5px; display: flex; gap: 8px; align-items: center; }
+    .row .ctrl { margin-top: 5px; min-height: 29px; display: flex; gap: 8px; align-items: center; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .row, .help, .bad { position: relative; }
-    .row::before, .help::before, .bad::before { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: calc(var(--d, 0) * 4ch); background: repeating-linear-gradient(to right, transparent 0 calc(4ch - 1px), rgba(128,128,128,.32) calc(4ch - 1px) 4ch); pointer-events: none; }
     .heading { font-size: 15px; font-weight: 600; margin-top: 16px; }
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin-top: 3px; }
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; background: var(--vscode-input-background, #3c3c3c); color: inherit; border: 1px solid var(--vscode-input-border, transparent); }
@@ -250,13 +247,12 @@ const SKINS: Record<Skin, string> = {
     .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px; border-bottom: 1px solid rgba(128,128,128,.10); border-radius: var(--r); }
     .row .label { flex: 1 1 auto; min-width: 0; }
     .row .ctrl { flex: 0 1 auto; min-width: 220px; display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
+    .row.ctl { align-items: center; box-sizing: border-box; min-height: 36px; }
     .heading { font-size: 14px; font-weight: 600; margin-top: 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
     .enable .label { font-weight: 500; }
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin: 1px 0 5px; }
     .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .row, .help, .bad { position: relative; }
-    .row::before, .help::before, .bad::before { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: calc(var(--d, 0) * 4ch); background: repeating-linear-gradient(to right, transparent 0 calc(4ch - 1px), rgba(128,128,128,.30) calc(4ch - 1px) 4ch); pointer-events: none; }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
     .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; border-radius: var(--r); background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #d4d4d4); border: 1px solid var(--vscode-input-border, transparent); }
@@ -280,10 +276,10 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
     : "";
   const jump = link.anchor ? ` id="${link.anchor}"` : "";
   const sect = link.section ? ` data-section="${escape(link.section)}"` : "";
-  const help = item.help.length ? `<div class="help" style="padding-left:${pad};--d:${item.depth}">${item.help.map(escape).join("<br>")}</div>` : "";
-  const bad = item.violation ? `<div class="bad" style="padding-left:${pad};--d:${item.depth}">${escape(item.violation)}</div>` : "";
-  if (item.kind === "note") return `<div class="row note" style="padding-left:${pad};--d:${item.depth}"><span class="label">${escape(item.label)}</span></div>`;
-  if (item.kind === "heading") return `<div class="row heading"${jump} style="padding-left:${pad};--d:${item.depth}"><span class="label">${escape(item.label)}</span></div>${help}`;
+  const help = item.help.length ? `<div class="help" style="padding-left:${pad}">${item.help.map(escape).join("<br>")}</div>` : "";
+  const bad = item.violation ? `<div class="bad" style="padding-left:${pad}">${escape(item.violation)}</div>` : "";
+  if (item.kind === "note") return `<div class="row note" style="padding-left:${pad}"><span class="label">${escape(item.label)}</span></div>`;
+  if (item.kind === "heading") return `<div class="row heading"${jump} style="padding-left:${pad}"><span class="label">${escape(item.label)}</span></div>${help}`;
 
   const off = item.disabled || item.readOnly ? "disabled" : "";
   let ctrl = "";
@@ -302,8 +298,9 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   const scaleNote = item.number?.scale ? `<span class="hint" title="what you type is scaled by ${escape(item.number.scale)} before it reaches the file">stored ${escape(item.number.scale)}</span>` : "";
   const echo = item.valueHint ? `<span class="hint" title="what the file holds right now">= ${escape(item.valueHint)}</span>` : "";
   const hint = `${echo}${scaleNote}`;
-  const cls = item.kind === "enable" ? "row enable" : "row";
-  return `<div class="${cls}"${id}${sect} style="padding-left:${pad};--d:${item.depth}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
+  // `ctl` marks a row that holds a widget, which is the row that needs a height all its own.
+  const cls = item.kind === "enable" ? "row ctl enable" : "row ctl";
+  return `<div class="${cls}"${id}${sect} style="padding-left:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
 }
 
 const MODAL_CSS = `
