@@ -3,7 +3,7 @@ import type { ControlReadout } from "./accessor.ts";
 import { editWrites, valueSpanKey } from "./edit.ts";
 import type { FileEdit, WriteIntent } from "./edit.ts";
 import { editToggle, readToggle } from "./toggle.ts";
-import { formatInteger } from "./values.ts";
+import { formatInteger, parseNumber } from "./values.ts";
 import type { ControlNode, Diagnostic, GroupNode, Node, ParsedSource } from "./types.ts";
 
 /** Row identity: one annotation line can hold several items bound to the same symbol. */
@@ -665,8 +665,14 @@ export function planChanges(parsed: ParsedSource, changes: FormChange[]): Change
       if (option) intent = { node, option };
       else if (node.kind === "control" && (node.letter === "y" || node.letter === "s" || node.letter === "a")) intent = { node, value: change.value };
       else {
-        const num = Number(change.value);
-        intent = Number.isFinite(num) ? numericEdit(node, num) : `"${change.value}" is not a number`;
+        // A number box the browser could not parse reports itself as empty, and Number("") is 0, so an
+        // empty or loose string has to be refused here rather than reach the file as zero.
+        const typed = change.value.trim();
+        const parsed = parseNumber(typed);
+        if (!typed) intent = "the box is empty, so there is nothing to write";
+        else if (parsed) intent = numericEdit(node, parsed.value);
+        else if (Number.isFinite(Number(typed))) intent = `"${typed}" is not a whole number, which is what the file holds`;
+        else intent = `"${typed}" is not a number`;
       }
     }
     if (typeof intent === "string") {

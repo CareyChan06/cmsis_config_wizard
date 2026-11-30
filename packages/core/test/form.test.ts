@@ -211,3 +211,17 @@ test("a divider closes an item, so it never falls between a row and its own desc
   assert.match(html, /<div class="bad"/, "the warning closes that item, so it carries the line");
   assert.match(html, /\.row\.cont::after \{ background: transparent/, "and the row itself draws nothing");
 });
+
+test("an emptied or fractional number box is refused instead of writing zero", () => {
+  const parsed = parseSource([MARKER, "// <o>Prescaler <0-255>", "#define PSC 0x0A", END].join("\n"));
+  const item = buildForm(parsed).items.find((i) => i.name === "PSC");
+  assert.ok(item);
+  for (const value of ["", "   ", "1.5", "12abc"]) {
+    const plan = planChanges(parsed, [{ id: item.id, value }]);
+    assert.equal(plan.edits.length, 0, `${JSON.stringify(value)} reaches no file`);
+    assert.equal(plan.rejected.length, 1, `${JSON.stringify(value)} says why`);
+  }
+  // What a person can type is what a C literal can hold, and the file's own notation still wins.
+  assert.equal(planChanges(parsed, [{ id: item.id, value: "0x1F" }]).edits[0]?.text, "0x1F");
+  assert.equal(planChanges(parsed, [{ id: item.id, value: "0b101" }]).edits[0]?.text, "0x05");
+});
