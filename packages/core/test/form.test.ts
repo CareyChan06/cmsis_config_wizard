@@ -106,13 +106,15 @@ test("items sharing one annotation line are separate rows and compose into one w
   assert.equal(plan.edits[0]?.text, "0x03FC0003U", "the two checked bits, not whichever row won the id");
 });
 
-test("bit tags lead the row in one shared gutter so the labels line up", () => {
-  const parsed = parseSource([MARKER, "// <o.3> three <0-9>", "#define A 3", "// <o.10..13> wide <0-9>", "#define B 3", END].join("\n"));
+test("a field in a hex word echoes the file's notation, without a bit column", () => {
+  const parsed = parseSource([MARKER, "// <o1.20..31>BA <0x0-0xFFF00000:0x100000><#/0x100000>", "    _WDWORD(0xFFE00000, 0x010024A9);", END].join("\n"));
   const html = renderFormHtml(buildForm(parsed), { interactive: true });
-  const gutters = [...html.matchAll(/class="bitcol" style="flex-basis:(\d+)ch/g)].map((m) => Number(m[1]));
-  assert.equal(gutters.length, 2, "both rows carry a gutter");
-  assert.equal(gutters[0], gutters[1], "one width for the whole form");
-  assert.ok(html.includes(">[bit 3]<") && html.includes(">[bits 10..13]<"));
+  assert.ok(!html.includes("bitcol"), "the bit column left the form for good");
+  assert.match(html, /value="16777216"/, "the input holds the scaled value as a plain number");
+  assert.match(html, /= 0x01000000</, "and the row says how the file writes that value");
+
+  const plain = renderFormHtml(buildForm(parseSource([MARKER, "// <o>Stack <0-2048>", "#define STACK 1024", END].join("\n"))), { interactive: true });
+  assert.ok(!plain.includes('class="hint"'), "a decimal value in a decimal file echoes nothing");
 });
 
 test("values living in code statements are rewritten in place", () => {

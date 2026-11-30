@@ -1,6 +1,8 @@
 import { enums, rangeModifier, rangeViolation, readControl, scaleModifier } from "./accessor.ts";
+import type { ControlReadout } from "./accessor.ts";
 import { editWrites, valueSpanKey } from "./edit.ts";
 import type { FileEdit, WriteIntent } from "./edit.ts";
+import { formatInteger } from "./values.ts";
 import type { ControlNode, Diagnostic, GroupNode, Node, ParsedSource } from "./types.ts";
 
 /** Row identity: one annotation line can hold several items bound to the same symbol. */
@@ -42,7 +44,8 @@ export interface FormItem {
   parents: string[];
   readOnly: string | undefined;
   violation: string | undefined;
-  bitLabel: string | undefined;
+  /** The same value as the file writes it, shown when the input can only hold plain decimal. */
+  valueHint: string | undefined;
 }
 
 export interface FormModel {
@@ -52,9 +55,15 @@ export interface FormModel {
 }
 
 
-function bitLabel(node: ControlNode | GroupNode): string | undefined {
-  if (node.bit !== undefined) return `bit ${node.bit}`;
-  if (node.bitFrom !== undefined && node.bitTo !== undefined) return `bits ${node.bitFrom}..${node.bitTo}`;
+/**
+ * A number input can only hold plain decimal, so a value the file writes in hex (`<o1.20..31>` on
+ * `0x010024A9`, or a `<f.h>` option) echoes its original notation next to the input.
+ */
+function valueHint(readout: ControlReadout): string | undefined {
+  if (readout.displayNumber === undefined) return undefined;
+  if (readout.display !== String(readout.displayNumber)) return readout.display;
+  const literal = readout.literal;
+  if (literal.kind === "integer" && literal.syntax.base === 16) return formatInteger(readout.displayNumber, literal.syntax);
   return undefined;
 }
 
@@ -95,7 +104,7 @@ function controlItem(node: ControlNode, depth: number, disabled: boolean, parent
     parents,
     readOnly: readout.readOnly,
     violation: readout.violation,
-    bitLabel: bitLabel(node),
+    valueHint: kind === "number" ? valueHint(readout) : undefined,
   };
 }
 
@@ -123,7 +132,7 @@ function groupItem(node: GroupNode, depth: number, disabled: boolean, parents: s
     parents,
     readOnly: readout?.readOnly,
     violation: readout?.violation,
-    bitLabel: bitLabel(node),
+    valueHint: undefined,
   };
 }
 
@@ -133,7 +142,7 @@ export function buildForm(parsed: ParsedSource, title = ""): FormModel {
   const visit = (nodes: Node[], depth: number, disabled: boolean, parents: string[]): void => {
     for (const node of nodes) {
       if (node.kind === "text") {
-        items.push({ id: `${node.line}:note`, kind: "note", depth, label: node.note, help: [], name: "", line: node.line, value: "", itemValue: undefined, displayNumber: undefined, number: undefined, maxLength: undefined, options: undefined, checked: undefined, disabled, parents, readOnly: undefined, violation: undefined, bitLabel: undefined });
+        items.push({ id: `${node.line}:note`, kind: "note", depth, label: node.note, help: [], name: "", line: node.line, value: "", itemValue: undefined, displayNumber: undefined, number: undefined, maxLength: undefined, options: undefined, checked: undefined, disabled, parents, readOnly: undefined, violation: undefined, valueHint: undefined });
         continue;
       }
       if (node.kind === "group") {
@@ -162,14 +171,14 @@ const SKINS: Record<Skin, string> = {
     .head { padding: 12px 16px; border-bottom: 1px solid #dcdcdc; }
     .body { padding: 8px 14px 16px; }
     .row { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
-    .row .label { flex: 1 1 auto; }
-    .row .ctrl { flex: 0 0 210px; display: flex; gap: 6px; justify-content: flex-end; }
+    .row .label { flex: 1 1 auto; min-width: 0; }
+    .row .ctrl { flex: 0 1 auto; min-width: 210px; display: flex; gap: 6px; justify-content: flex-end; }
+    .hint { white-space: nowrap; }
     .heading { font-weight: 600; font-size: 14px; margin-top: 12px; border-bottom: 1px solid #e3e3e3; }
     .help { color: #5a5a5a; font-size: 12px; margin: 1px 0 4px; }
     input[type=number], input[type=text], select { font: inherit; padding: 3px 6px; border: 1px solid #b9b9b9; background: #fff; }
     input[disabled], select[disabled] { background: #ededed; color: #7a7a7a; }
-    .ro { color: #7a7a7a; }
-    .bitcol { flex: 0 0 60px; color: #5a5a5a; font-size: 12px; font-family: Consolas, monospace; }
+    .ro, .hint { color: #7a7a7a; }
     .layout { display: flex; gap: 16px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: 8px; flex: 0 0 150px; max-height: 90vh; overflow: auto; font-size: 12px; border-left: 1px solid #dcdcdc; padding-left: 8px; }
@@ -194,12 +203,12 @@ const SKINS: Record<Skin, string> = {
     .row { padding: 7px 0 9px; border-bottom: 1px solid rgba(128,128,128,.12); }
     .row .label { font-weight: 500; }
     .row .ctrl { margin-top: 5px; display: flex; gap: 8px; align-items: center; }
+    .hint { white-space: nowrap; }
     .heading { font-size: 15px; font-weight: 600; margin-top: 16px; }
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin-top: 3px; }
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; background: var(--vscode-input-background, #3c3c3c); color: inherit; border: 1px solid var(--vscode-input-border, transparent); }
     input[disabled], select[disabled] { opacity: .55; }
-    .ro { color: var(--vscode-descriptionForeground, #9d9d9d); }
-    .bitcol { display: inline-block; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; font-family: var(--vscode-editor-font-family, monospace); }
+    .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); }
     .layout { display: flex; gap: 20px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: calc(var(--head-h, 62px) + 10px); flex: 0 0 168px; max-height: calc(100vh - var(--head-h, 62px) - 64px); overflow: auto; font-size: 12px; padding-left: 10px; border-left: 1px solid var(--vscode-widget-border, #3c3c3c); }
@@ -235,13 +244,13 @@ const SKINS: Record<Skin, string> = {
     .rail a:hover { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-hoverBackground, rgba(128,128,128,.11)); }
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-inactiveSelectionBackground, rgba(128,128,128,.17)); }
     .row { display: flex; align-items: baseline; gap: 12px; padding: 3px 7px; border-bottom: 1px solid rgba(128,128,128,.10); border-radius: var(--r); }
-    .row .label { flex: 1 1 auto; }
-    .row .ctrl { flex: 0 0 220px; display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
+    .row .label { flex: 1 1 auto; min-width: 0; }
+    .row .ctrl { flex: 0 1 auto; min-width: 220px; display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
     .heading { font-size: 14px; font-weight: 600; margin-top: 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
     .enable .label { font-weight: 500; }
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin: 1px 0 5px; }
-    .bitcol { flex: 0 0 60px; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; font-family: var(--vscode-editor-font-family, monospace); }
     .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
+    .hint { white-space: nowrap; }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
     .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; border-radius: var(--r); background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #d4d4d4); border: 1px solid var(--vscode-input-border, transparent); }
@@ -256,7 +265,7 @@ const SKINS: Record<Skin, string> = {
   `,
 };
 
-function rowHtml(item: FormItem, interactive: boolean, gutterWidth: number | undefined, link: { anchor?: string; section?: string }): string {
+function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }): string {
   // 7px of breathing room so the changed-row ring never touches the label or the control.
   const pad = item.depth * 18 + 7;
   const id = interactive
@@ -269,9 +278,6 @@ function rowHtml(item: FormItem, interactive: boolean, gutterWidth: number | und
   if (item.kind === "note") return `<div class="row note" style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span></div>`;
   if (item.kind === "heading") return `<div class="row heading"${jump} style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span></div>${help}`;
 
-  const gutter = gutterWidth
-    ? `<span class="bitcol" style="flex-basis:${gutterWidth}ch;width:${gutterWidth}ch">${item.bitLabel ? `[${escape(item.bitLabel)}]` : ""}</span>`
-    : "";
   const off = item.disabled || item.readOnly ? "disabled" : "";
   let ctrl = "";
   if (item.checked !== undefined) {
@@ -286,9 +292,11 @@ function rowHtml(item: FormItem, interactive: boolean, gutterWidth: number | und
     ctrl = `<input type="number" data-role="value" value="${item.displayNumber ?? ""}" ${n?.min !== undefined ? `min="${n.min}" ` : ""}${n?.max !== undefined ? `max="${n.max}" ` : ""}${n?.step ? `step="${n.step}" ` : ""}style="width:120px" ${off}>`;
   }
   const why = item.readOnly ? `<span class="ro" title="${escape(item.readOnly)}">locked</span>` : "";
-  const hint = item.number?.scale ? `<span class="hint" title="stored as value ${escape(item.number.scale)}">/ ${escape(item.number.scale)}</span>` : "";
+  const scaleNote = item.number?.scale ? `<span class="hint" title="what you type is scaled by ${escape(item.number.scale)} before it reaches the file">stored ${escape(item.number.scale)}</span>` : "";
+  const echo = item.valueHint ? `<span class="hint" title="what the file holds right now">= ${escape(item.valueHint)}</span>` : "";
+  const hint = `${echo}${scaleNote}`;
   const cls = item.kind === "enable" ? "row enable" : "row";
-  return `<div class="${cls}"${id}${sect} style="padding-left:${pad}px">${gutter}<span class="label">${escape(item.label)}</span><span class="ctrl">${ctrl}${hint}${why}</span></div>${help}${bad}`;
+  return `<div class="${cls}"${id}${sect} style="padding-left:${pad}px"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${ctrl}${why}</span></div>${help}${bad}`;
 }
 
 const MODAL_CSS = `
@@ -482,12 +490,6 @@ const CLIENT = `
 })();
 `;
 
-/** One gutter width for the whole form, so labels line up behind the longest [bit …] tag. */
-function gutterWidth(items: FormItem[]): number | undefined {
-  const lengths = items.map((i) => i.bitLabel?.length).filter((n): n is number => n !== undefined);
-  return lengths.length ? Math.max(...lengths) + 3 : undefined;
-}
-
 interface Jump {
   anchor: string;
   label: string;
@@ -521,10 +523,9 @@ const RAIL_MIN_ITEMS = 40;
 export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitle?: string; interactive?: boolean } = {}): string {
   const variant = opts.variant ?? "hybrid";
   const interactive = opts.interactive ?? false;
-  const gutter = gutterWidth(model.items);
   const { links, rail } = sectionMap(model.items);
   const railOn = rail.length >= RAIL_MIN_HEADINGS && model.items.length >= RAIL_MIN_ITEMS;
-  const rows = model.items.map((item, index) => rowHtml(item, interactive, gutter, links[index] as { anchor?: string; section?: string })).join("\n");
+  const rows = model.items.map((item, index) => rowHtml(item, interactive, links[index] as { anchor?: string; section?: string })).join("\n");
   const railHtml = railOn
     ? `<nav class="rail" id="rail">${rail.map((e) => `<a class="lvl${e.depth}" data-jump="${escape(e.anchor)}" href="#${escape(e.anchor)}" title="${escape(e.label)}"><span class="pend" data-pend-for="${escape(e.anchor)}"></span><span class="txt">${escape(e.label)}</span></a>`).join("")}</nav>`
     : "";
