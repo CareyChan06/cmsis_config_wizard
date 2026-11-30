@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildForm, parseSource, renderFormHtml } from "../src/index.ts";
+import { buildForm, parseSource, planChanges, renderFormHtml } from "../src/index.ts";
 import type { FormItem } from "../src/index.ts";
 
 const MARKER = "// <<< Use Configuration Wizard in Context Menu >>>";
@@ -47,4 +47,29 @@ test("locked rows say why, and the renderer never drops a user string into marku
   const html = renderFormHtml({ title: "t", items, diagnostics: [] }, { variant: "vscode" });
   assert.ok(html.includes("Watchdog timeout &lt;&quot;ms&quot;&gt;"));
   assert.ok(!html.includes('label">Watchdog timeout <"ms">'));
+});
+
+test("form changes become file edits, and refused ones say why", () => {
+  const parsed = parseSource([MARKER, "// <e>Module", "#define MOD_EN 1", "//   <q.4>Enable bit", "#define CFG 0x30", "//   <o>Mode <0=> Off <0x10=> HW", "#define MODE 0x00", "//   <o>Level <1-8>", "#define LEVEL 4", "// </e>", END].join("\n"));
+  const { items } = buildForm(parsed);
+  const idOf = (label: string): string => {
+    const item = items.find((i) => i.label === label);
+    assert.ok(item, `missing row ${label}`);
+    return item.id;
+  };
+
+  const bit = planChanges(parsed, [{ id: idOf("Enable bit"), value: false }]);
+  assert.deepEqual(bit.rejected, []);
+  assert.equal(bit.edits.length, 1);
+  assert.equal(bit.edits[0]?.text, "0x20");
+
+  const option = planChanges(parsed, [{ id: idOf("Mode"), value: "0x10" }]);
+  assert.equal(option.edits[0]?.text, "0x10");
+
+  const outOfRange = planChanges(parsed, [{ id: idOf("Level"), value: 9 }]);
+  assert.equal(outOfRange.edits.length, 0);
+  assert.match(outOfRange.rejected[0]?.reason as string, /outside the range 1\.\.8/);
+
+  const gone = planChanges(parsed, [{ id: "999:Nope", value: 1 }]);
+  assert.match(gone.rejected[0]?.reason as string, /no longer in the file/);
 });

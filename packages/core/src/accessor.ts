@@ -7,6 +7,8 @@ export interface FieldSpec {
 }
 
 export interface ControlReadout {
+  /** The value as the user thinks about it: scaled, field-extracted, never reformatted. */
+  displayNumber: number | undefined;
   name: string;
   literal: Literal;
   codeValue: number | undefined;
@@ -153,6 +155,7 @@ export function readControl(node: ControlNode | GroupNode): ControlReadout {
       literal: { kind: "expression", raw: rawValue ?? "", reason: node.target?.readOnlyReason ?? "no value" },
       codeValue: undefined,
       itemValue: undefined,
+      displayNumber: undefined,
       display: rawValue ?? "",
       enumText: undefined,
       violation: undefined,
@@ -165,7 +168,7 @@ export function readControl(node: ControlNode | GroupNode): ControlReadout {
   const field = fieldOf(node);
 
   if (literal.kind === "string") {
-    return { name, literal, codeValue: undefined, itemValue: undefined, display: literal.value, enumText: undefined, violation: undefined, readOnly: undefined, field };
+    return { name, literal, codeValue: undefined, itemValue: undefined, displayNumber: undefined, display: literal.value, enumText: undefined, violation: undefined, readOnly: undefined, field };
   }
 
   if (literal.kind !== "integer") {
@@ -176,6 +179,7 @@ export function readControl(node: ControlNode | GroupNode): ControlReadout {
       literal,
       codeValue: undefined,
       itemValue: undefined,
+      displayNumber: undefined,
       display: option ? option.text.trim() || option.value : literal.raw,
       enumText: option ? option.text.trim() || option.value : undefined,
       violation: undefined,
@@ -195,6 +199,7 @@ export function readControl(node: ControlNode | GroupNode): ControlReadout {
     literal,
     codeValue: literal.value,
     itemValue,
+    displayNumber: displayValue,
     display: option ? option.text.trim() || option.value : render(node, displayValue, literal, width, field !== undefined),
     enumText: option?.text.trim() || option?.value,
     violation: rangeViolation(node, displayValue),

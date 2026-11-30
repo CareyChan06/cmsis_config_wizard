@@ -16,7 +16,7 @@ try {
 }
 const parsed = parseSource(text);
 const model = buildForm(parsed, basename(file));
-writeFileSync(out, renderFormHtml(model, { variant, subtitle: file.replace(/^.*Packs./, "") }));
+writeFileSync(out, renderFormHtml(model, { variant, subtitle: file.replace(/^.*Packs./, ""), interactive: true }));
 const kinds = {};
 for (const item of model.items) kinds[item.kind] = (kinds[item.kind] ?? 0) + 1;
 console.log(`${out}: ${model.items.length} items ${JSON.stringify(kinds)}`);
