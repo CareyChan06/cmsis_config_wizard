@@ -111,6 +111,12 @@ test("an annotation in a block comment writes back the same bytes", () => {
   assert.equal(applyEdits(parsed, [must(editValue(only(parsed, "STACK"), 0x200))]), [fence("Use Configuration Wizard in Context Menu"), "/* <o>Stack size <0-1024> */", "#define STACK     0x0200U   // bytes", fence("end of configuration section")].join("\n"));
 });
 
+test("a number inside a statement rewrites only that number", () => {
+  const parsed = parseSource([MARKER, "// <o> RST low pulse time (ms) <5-5000>", "            if (_lcd_ctx.state_timer >= 0x14)", END].join("\n"));
+  const control = allControls(parsed)[0] as ControlNode;
+  assert.equal(applyEdits(parsed, [must(editValue(control, 50))]), [MARKER, "// <o> RST low pulse time (ms) <5-5000>", "            if (_lcd_ctx.state_timer >= 0x32)", END].join("\n"));
+});
+
 test("two bit fields on one command byte inside an array write as a single edit", () => {
   const parsed = parseSource([
     MARKER,

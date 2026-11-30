@@ -11,6 +11,8 @@ const LVALUE_RE = new RegExp(`^(${IDENT}(?:\\s*(?:\\.|->)\\s*${IDENT}|\\s*\\[[^\
 const DECL_RE = new RegExp(`^(${IDENT}(?:\\s+${IDENT})*)(?:\\s+|\\s*\\*+\\s*)(${IDENT})\\s*(?:\\[[^\\]]*\\]\\s*)?=\\s*(.+)$`);
 /** A whole statement that is one literal, which is how a command table element reads: `0xA0,`. */
 const BARE_RE = /^("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;]+)(\s*[,;])?$/;
+/** The first standalone integer in a statement: `if (t >= 20)` gives `20`. */
+const NUMBER_RE = /(?:^|[^\w.])((?:0[xX][0-9a-fA-F]+|0[bB][01]+|[0-9]+)[uUlL]{0,3})(?![\w.])/;
 
 export interface CodeSymbol {
   kind: TargetKind;
@@ -55,6 +57,37 @@ function stripTrailingComment(text: string): string {
     else if (ch === "/" && text[i + 1] === "*") return text.slice(0, i);
   }
   return text;
+}
+
+/** Blank out quoted text so its characters cannot be read as a number, keeping every column in place. */
+function blankQuoted(text: string): string {
+  let out = "";
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!quote) {
+      if (ch === '"' || ch === "'") quote = ch;
+      out += quote ? " " : ch;
+      continue;
+    }
+    out += " ";
+    if (ch === "\\") {
+      out += " ";
+      i++;
+    } else if (ch === quote) {
+      quote = undefined;
+    }
+  }
+  return out;
+}
+
+function firstInteger(code: string): { start: number; end: number; raw: string } | undefined {
+  const hit = NUMBER_RE.exec(blankQuoted(code));
+  if (!hit?.[1]) return undefined;
+  const start = hit.index + hit[0].length - hit[1].length;
+  const raw = code.slice(start, start + hit[1].length);
+  if (parseLiteral(raw).kind !== "integer") return undefined;
+  return { start, end: start + raw.length, raw };
 }
 
 export interface ScanResult {
@@ -176,8 +209,23 @@ export function scan(lines: string[], from: number, to: number, bounded = true):
         continue;
       }
     }
-    // Nothing rewritable on the next code line: the annotation has no value to modify.
+    // The line is not itself a value, but a number on it is what uVision edits from here.
     if (!bounded) continue;
+    const number = firstInteger(code);
+    if (number) {
+      found.push({
+        kind: "literal",
+        name: "",
+        line: i,
+        endLine: i,
+        valueStart: number.start,
+        valueEnd: number.end,
+        valueRaw: number.raw,
+        multiline: false,
+      });
+    }
+    // This line is the boundary either way: its number becomes the target, and a line without one
+    // leaves the annotation with nothing to modify.
     return { symbols: found, stop: { line: i, text: line.trim() || statement } };
   }
   return { symbols: found, stop: undefined };
@@ -227,11 +275,11 @@ function guardInfo(lines: string[], defineLine: number): { guarded: boolean; gua
   return { guarded: guardStart !== undefined, guardStart, blockEnd };
 }
 
-/** Why the walk stopped: a code line that carries no value the wizard could rewrite. */
+/** Why the walk stopped: a code line with no value the wizard could rewrite. */
 function stopReason(stop: { line: number; text: string } | undefined): string {
   if (!stop) return "no code symbol follows the annotation";
   const text = stop.text.length > 60 ? `${stop.text.slice(0, 57)}...` : stop.text;
-  return `line ${stop.line + 1} \`${text}\` is not a #define or an assignment with a value`;
+  return `line ${stop.line + 1} \`${text}\` has no #define, assignment or number to rewrite`;
 }
 
 export function toTarget(symbol: CodeSymbol | undefined, lines: string[], stop?: { line: number; text: string }): Target {

@@ -112,7 +112,7 @@ test("unbound control reports a reason", () => {
   assert.equal(toTarget(undefined, lines).readOnlyReason, "no code symbol follows the annotation");
 });
 
-test("the walk stops at the first code line that carries no value", () => {
+test("the first number in a statement is the value the annotation edits", () => {
   const { lines, symbols, stop } = near([
     "            // <o> RST low pulse time (ms)",
     "            if (_lcd_ctx.state_timer >= 20)",
@@ -120,11 +120,26 @@ test("the walk stops at the first code line that carries no value", () => {
     "                _lcd_ctx.state = LCD_STATE_RST_PULSE_HIGH;",
     "            }",
   ].join("\n"));
-  assert.equal(symbols.length, 0);
+  assert.equal(symbols.length, 1, "the walk stops on the `if` line instead of reaching the assignment below it");
+  const s = symbols[0];
+  assert.equal(s?.kind, "literal");
+  assert.equal(s?.valueRaw, "20");
+  assert.equal((lines[1] as string).slice(s?.valueStart, s?.valueEnd), "20");
+  assert.equal(stop?.line, 1);
+});
+
+test("the walk stops at the first code line that carries no number", () => {
+  const { lines, symbols, stop } = near(["// <o> Timeout", "    _Lcd_SetMode(LCD_MODE_SLEEP);", "    delay_us(50);"].join("\n"));
+  assert.deepEqual(symbols, []);
   assert.equal(stop?.line, 1);
   const target = toTarget(symbols[0], lines, stop);
   assert.equal(target.kind, "unbound");
-  assert.match(target.readOnlyReason ?? "", /line 2 `if \(_lcd_ctx\.state_timer >= 20\)`/);
+  assert.match(target.readOnlyReason ?? "", /line 2 `_Lcd_SetMode\(LCD_MODE_SLEEP\);` has no #define, assignment or number/);
+});
+
+test("digits inside quoted text are not a value to edit", () => {
+  const { symbols } = near(["// <o> Banner delay", '    puts("mode 3 ready");'].join("\n"));
+  assert.deepEqual(symbols, []);
 });
 
 test("a bare literal statement is the code symbol the annotation binds to", () => {
