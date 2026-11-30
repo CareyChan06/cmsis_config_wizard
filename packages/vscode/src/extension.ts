@@ -15,7 +15,13 @@ import {
 } from "vscode";
 
 import { buildForm, parseSource, planChanges, previewEdits, renderFormHtml } from "@cmsis-wizard/core";
-import type { ChangePlan, FormChange, ParsedSource } from "@cmsis-wizard/core";
+import type { ChangePlan, EchoMode, FormChange, ParsedSource } from "@cmsis-wizard/core";
+
+/** The one display preference: how often a number box gets the same value read in the other base. */
+function echoMode(): EchoMode {
+  const value = workspace.getConfiguration("cmsisWizard").get<string>("valueEcho", "auto");
+  return value === "always" || value === "never" ? value : "auto";
+}
 
 async function writeBack(doc: TextDocument, plan: ChangePlan): Promise<boolean> {
   const edit = new WorkspaceEdit();
@@ -129,12 +135,19 @@ class WizardPanel {
       variant: "hybrid",
       subtitle: this.doc.fileName,
       interactive: true,
+      echo: echoMode(),
     });
   }
 
   private async onMessage(message: { command?: string; changes?: unknown; id?: number; accepted?: boolean }): Promise<void> {
     if (message.command === "refresh") {
       this.render();
+      return;
+    }
+    if (message.command === "validate") {
+      // Ask the core what it would refuse about the values typed so far, and let the panel say it out loud.
+      const plan = planChanges(parseSource(this.doc.getText()), Array.isArray(message.changes) ? (message.changes as FormChange[]) : []);
+      void this.panel.webview.postMessage({ command: "rejections", rejected: plan.rejected.map((r) => ({ id: r.id, reason: r.reason })) });
       return;
     }
     if (message.command === "confirm-answer") {

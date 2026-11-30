@@ -2,7 +2,7 @@
   "name": "cmsis-config-wizard",
   "displayName": "CMSIS Configuration Wizard",
   "description": "Read and edit Keil/CMSIS Configuration Wizard annotations without touching the source by hand.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "publisher": "carey",
   "private": true,
   "license": "UNLICENSED",
@@ -41,6 +41,26 @@
           "when": "editorLangId == c || editorLangId == cpp"
         }
       ]
+    },
+    "configuration": {
+      "title": "Configuration Wizard",
+      "properties": {
+        "cmsisWizard.valueEcho": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "只在带缩放的行旁边补一句另一进制的读法（那里框里的数不是文件里的数）",
+            "每个非十进制的数值框旁边都给另一进制的读法",
+            "一律不给；带缩放行的 stored 说明仍然保留"
+          ],
+          "markdownDescription": "数值框里写的就是文件里那一段（`0x01000000`、`0xDD`）。这一项决定框左边要不要再写一遍同一个数的另一进制读法。"
+        }
+      }
     }
   },
   "scripts": {

@@ -28,7 +28,7 @@ class WorkspaceEdit {
 }
 
 /** Run the built extension against a stand-in for the VS Code host. */
-function withHost({ confirmAccepted = true, confirmCalls = [], saveResult = true, source = SOURCE } = {}) {
+function withHost({ confirmAccepted = true, confirmCalls = [], rejectCalls = [], saveResult = true, source = SOURCE } = {}) {
   let current = source;
   const calls = { applied: [], status: [], info: [], error: [], saved: 0, html: "", messageHandler: null, panels: [], revealed: 0 };
   const document = {
@@ -71,6 +71,10 @@ function withHost({ confirmAccepted = true, confirmCalls = [], saveResult = true
               return { dispose() {} };
             },
             postMessage: (message) => {
+              if (message.command === "rejections") {
+                rejectCalls.push(message);
+                return true;
+              }
               if (message.command !== "confirm") return true;
               confirmCalls.push(message);
               if (confirmAccepted !== "silent") calls.messageHandler({ command: "confirm-answer", id: message.id, accepted: confirmAccepted });
@@ -100,6 +104,7 @@ function withHost({ confirmAccepted = true, confirmCalls = [], saveResult = true
     },
     workspace: {
       openTextDocument: async () => document,
+      getConfiguration: () => ({ get: (_key, fallback) => fallback }),
       applyEdit: async (edit) => {
         calls.applied.push(edit);
         return true;
@@ -135,6 +140,19 @@ test("the command renders the wizard for the active editor", async () => {
   assert.match(calls.html, /id="apply"/);
   assert.match(calls.html, /\.scrim \{/, "the confirmation dialog styles ship with the form");
   assert.match(calls.html, /command === "confirm"/, "the form listens for the confirmation request");
+  assert.match(calls.html, /type="text" data-role="value" value="0x0400U"/, "the number box holds the value exactly as the file writes it");
+});
+
+test("a value the core would refuse is said out loud before anyone presses Apply", async () => {
+  const rejectCalls = [];
+  const { calls } = withHost({ rejectCalls });
+  await calls.command();
+  await calls.messageHandler({ command: "validate", changes: [{ id: idOf(calls.html, "STACK"), value: "0x1000" }] });
+
+  assert.equal(rejectCalls.length, 1, "the panel gets an answer to its question");
+  assert.equal(rejectCalls[0]?.rejected[0]?.id, idOf(calls.html, "STACK"));
+  assert.match(String(rejectCalls[0]?.rejected[0]?.reason), /outside the range 0\.\.1024/);
+  assert.equal(calls.applied.length, 0, "asking for an opinion writes nothing to the file");
 });
 
 test("applying a change rewrites the value span through a workspace edit", async () => {

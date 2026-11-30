@@ -3,7 +3,7 @@ import type { ControlReadout } from "./accessor.ts";
 import { editWrites, valueSpanKey } from "./edit.ts";
 import type { FileEdit, WriteIntent } from "./edit.ts";
 import { editToggle, readToggle } from "./toggle.ts";
-import { formatInteger, parseNumber } from "./values.ts";
+import { parseNumber } from "./values.ts";
 import type { ControlNode, Diagnostic, GroupNode, Node, ParsedSource } from "./types.ts";
 
 /** Row identity: one annotation line can hold several items bound to the same symbol. */
@@ -36,6 +36,8 @@ export interface FormItem {
   itemValue: number | undefined;
   /** What a number input should hold: scaled and field-extracted, never a formatted string. */
   displayNumber: number | undefined;
+  /** The same number as the file would write it, which is what the number box holds. */
+  numberText: string | undefined;
   number: FormNumber | undefined;
   maxLength: number | undefined;
   options: FormOption[] | undefined;
@@ -45,7 +47,7 @@ export interface FormItem {
   parents: string[];
   readOnly: string | undefined;
   violation: string | undefined;
-  /** The same value as the file writes it, shown when the input can only hold plain decimal. */
+  /** The same number read in the base the box does not show, so a hex box still has a decimal reading. */
   valueHint: string | undefined;
 }
 
@@ -57,15 +59,34 @@ export interface FormModel {
 
 
 /**
- * A number input can only hold plain decimal, so a value the file writes in hex (`<o1.20..31>` on
- * `0x010024A9`, or a `<f.h>` option) echoes its original notation next to the input.
+ * What the number box holds: the value in the base the file writes it in, padded like the file when the
+ * box stands for the whole literal. A bit field is the file's base without the word's padding, because
+ * padding a field to `0x00000001` says nothing about the bit.
  */
-function valueHint(readout: ControlReadout): string | undefined {
-  if (readout.displayNumber === undefined) return undefined;
-  if (readout.display !== String(readout.displayNumber)) return readout.display;
-  const literal = readout.literal;
-  if (literal.kind === "integer" && literal.syntax.base === 16) return formatInteger(readout.displayNumber, literal.syntax);
-  return undefined;
+function boxText(readout: ControlReadout): string | undefined {
+  const value = readout.displayNumber;
+  if (value === undefined) return undefined;
+  const syntax = readout.literal.kind === "integer" ? readout.literal.syntax : undefined;
+  let text = readout.display;
+  if (readout.field && syntax) {
+    const magnitude = Math.abs(value);
+    const sign = value < 0 ? "-" : "";
+    const upper = /[A-F]/.test(syntax.digits);
+    if (syntax.base === 16) text = `${sign}0x${upper ? magnitude.toString(16).toUpperCase() : magnitude.toString(16)}`;
+    else if (syntax.base === 2) text = `${sign}0b${magnitude.toString(2)}`;
+    else text = String(value);
+  }
+  // The box goes back to the core's number parser, which has no C octal: `<f.o>` shows `017`, which the
+  // parser reads as 17. Notation that does not read back to the same value stays plain decimal.
+  const back = parseNumber(text);
+  return back && back.value === value ? text : String(value);
+}
+
+/** The box's own number read the other way round, only when the box is not already plain decimal. */
+function otherBaseReading(box: string | undefined): string | undefined {
+  if (box === undefined || /^-?\d+$/.test(box)) return undefined;
+  const parsed = parseNumber(box);
+  return parsed ? String(parsed.value) : undefined;
 }
 
 function numberInfo(node: ControlNode): FormNumber | undefined {
@@ -86,6 +107,7 @@ function controlItem(node: ControlNode, depth: number, disabled: boolean, parent
   const isText = node.letter === "y" || node.letter === "s" || node.letter === "a";
   const kind: FormItem["kind"] = options.length ? "dropdown" : isText ? "text" : node.letter === "q" ? "check" : "number";
   const checked = node.letter === "q" ? (readout.itemValue ?? 0) !== 0 : undefined;
+  const box = kind === "number" ? boxText(readout) : undefined;
   return {
     id: controlId(node),
     kind,
@@ -97,6 +119,7 @@ function controlItem(node: ControlNode, depth: number, disabled: boolean, parent
     value: readout.display ?? "",
     itemValue: readout.itemValue,
     displayNumber: readout.displayNumber,
+    numberText: box,
     number: kind === "number" ? numberInfo(node) : undefined,
     maxLength: node.size,
     options: options.length ? options : undefined,
@@ -105,7 +128,7 @@ function controlItem(node: ControlNode, depth: number, disabled: boolean, parent
     parents,
     readOnly: readout.readOnly,
     violation: readout.violation,
-    valueHint: kind === "number" ? valueHint(readout) : undefined,
+    valueHint: otherBaseReading(box),
   };
 }
 
@@ -128,6 +151,7 @@ function groupItem(parsed: ParsedSource, node: GroupNode, depth: number, disable
     value: readout?.display ?? "",
     itemValue,
     displayNumber: readout?.displayNumber,
+    numberText: undefined,
     number: undefined,
     maxLength: undefined,
     options: undefined,
@@ -146,7 +170,7 @@ export function buildForm(parsed: ParsedSource, title = ""): FormModel {
   const visit = (nodes: Node[], depth: number, disabled: boolean, parents: string[]): void => {
     for (const node of nodes) {
       if (node.kind === "text") {
-        items.push({ id: `${node.line}:note`, kind: "note", depth, label: node.note, help: [], name: "", line: node.line, value: "", itemValue: undefined, displayNumber: undefined, number: undefined, maxLength: undefined, options: undefined, checked: undefined, disabled, parents, readOnly: undefined, violation: undefined, valueHint: undefined });
+        items.push({ id: `${node.line}:note`, kind: "note", depth, label: node.note, help: [], name: "", line: node.line, value: "", itemValue: undefined, displayNumber: undefined, numberText: undefined, number: undefined, maxLength: undefined, options: undefined, checked: undefined, disabled, parents, readOnly: undefined, violation: undefined, valueHint: undefined });
         continue;
       }
       if (node.kind === "group") {
@@ -168,6 +192,9 @@ const escape = (text: string): string =>
 
 export type Skin = "uvision" | "vscode" | "hybrid";
 
+/** How a number box gets its second reading: only where the box is not the file's number, everywhere, or never. */
+export type EchoMode = "auto" | "always" | "never";
+
 const SKINS: Record<Skin, string> = {
   uvision: `
     body { font: 13px/1.45 "Segoe UI", sans-serif; background: #f0f0f0; color: #101010; margin: 0; }
@@ -185,6 +212,7 @@ const SKINS: Record<Skin, string> = {
     input[type=number], input[type=text], select { font: inherit; padding: 3px 6px; border: 1px solid #b9b9b9; background: #fff; }
     input[disabled], select[disabled] { background: #ededed; color: #7a7a7a; }
     .ro, .hint { color: #7a7a7a; }
+    .badhint { color: #b5342c; font-size: 12px; margin-right: 6px; }
     .layout { display: flex; gap: 16px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: 8px; flex: 0 0 150px; max-height: 90vh; overflow: auto; font-size: 12px; border-left: 1px solid #dcdcdc; padding-left: 8px; }
@@ -220,6 +248,7 @@ const SKINS: Record<Skin, string> = {
     input[type=number], input[type=text], select { font: inherit; padding: 4px 8px; background: var(--vscode-input-background, #3c3c3c); color: inherit; border: 1px solid var(--vscode-input-border, transparent); }
     input[disabled], select[disabled] { opacity: .55; }
     .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .badhint { color: var(--vscode-errorForeground, #f48771); margin-right: 6px; }
     .layout { display: flex; gap: 20px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: calc(var(--head-h, 62px) + 10px); flex: 0 0 168px; max-height: calc(100vh - var(--head-h, 62px) - 64px); overflow: auto; font-size: 12px; padding-left: 10px; border-left: 1px solid var(--vscode-widget-border, #3c3c3c); }
@@ -271,6 +300,7 @@ const SKINS: Record<Skin, string> = {
     .enable .label { font-weight: 500; }
     .help { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin: 1px 0 4px var(--pad, 7px); padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
     .ro, .hint { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
+    .badhint { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin-right: 6px; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
     .bad { color: var(--vscode-errorForeground, #f48771); font-size: 12px; margin: 1px 0 4px var(--pad, 7px); padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.16); }
@@ -290,7 +320,7 @@ const SKINS: Record<Skin, string> = {
   `,
 };
 
-function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }, tail = false): string {
+function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }, tail = false, echoMode: EchoMode = "auto"): string {
   // 7px of breathing room so the changed-row ring never touches the label or the control, plus
   // four characters of the row font per nesting level, which is how deep a level should read.
   const pad = item.depth ? `calc(${item.depth * 4}ch + 7px)` : "7px";
@@ -317,12 +347,15 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   } else if (item.kind === "text") {
     ctrl = `<input type="text" data-role="value" value="${escape(item.value)}" ${item.maxLength ? `maxlength="${item.maxLength}" ` : ""}size="24" ${off}>`;
   } else {
-    const n = item.number;
-    ctrl = `<input type="number" data-role="value" value="${item.displayNumber ?? ""}" ${n?.min !== undefined ? `min="${n.min}" ` : ""}${n?.max !== undefined ? `max="${n.max}" ` : ""}${n?.step ? `step="${n.step}" ` : ""}style="width:120px" ${off}>`;
+    // A text box, not type=number: the box holds the file's own notation, and a number input cannot
+    // hold 0xDD at all. The declared range is checked by the core, not by the browser.
+    ctrl = `<input type="text" data-role="value" value="${escape(item.numberText ?? "")}" style="width:120px" ${off}>`;
   }
   const why = item.readOnly ? `<span class="ro" title="${escape(item.readOnly)}">locked</span>` : "";
   const scaleNote = item.number?.scale ? `<span class="hint" title="what you type is scaled by ${escape(item.number.scale)} before it reaches the file">stored ${escape(item.number.scale)}</span>` : "";
-  const echo = item.valueHint ? `<span class="hint" title="what the file holds right now">= ${escape(item.valueHint)}</span>` : "";
+  // auto keeps the second reading only where the box number is not what the file holds, which is a scaled row.
+  const other = item.valueHint && (echoMode === "always" || (echoMode === "auto" && item.number?.scale !== undefined)) ? item.valueHint : undefined;
+  const echo = other ? `<span class="hint" title="the box's number read in the other base">= ${escape(other)}</span>` : "";
   const hint = `${echo}${scaleNote}`;
   // `ctl` marks a row that holds a widget, which is the row that needs a height all its own.
   const cls = `${item.kind === "enable" ? "row ctl enable" : "row ctl"}${end}${cont}`;
@@ -381,6 +414,7 @@ const CLIENT = `
       else pending.set(id, now);
       row.classList.toggle("dirty", pending.has(id));
       paint();
+      ask();
     };
     input.addEventListener(role === "value" ? "input" : "change", onEvent);
     if (row.classList.contains("enable")) {
@@ -411,6 +445,35 @@ const CLIENT = `
     }
   }
 
+  // The core is the only thing allowed to judge a value, so a typed value goes back to it for an
+  // opinion. Nothing is written by this round trip: it only says which row would be refused, and why.
+  let askTimer;
+  function ask() {
+    if (!vscode) return;
+    clearTimeout(askTimer);
+    askTimer = setTimeout(() => {
+      vscode.postMessage({ command: "validate", changes: [...pending].map(([id, value]) => ({ id, value })) });
+    }, 200);
+  }
+
+  function showRejections(rejected) {
+    const why = new Map((rejected || []).map((r) => [r.id, r.reason]));
+    for (const row of document.querySelectorAll("[data-id]")) {
+      const slot = row.querySelector(".ctrl");
+      if (!slot) continue;
+      const mark = slot.querySelector(".badhint");
+      const reason = why.get(row.dataset.id);
+      if (!reason) { if (mark) mark.remove(); continue; }
+      if (mark) mark.textContent = reason;
+      else {
+        const span = document.createElement("span");
+        span.className = "badhint";
+        span.textContent = reason;
+        slot.insertBefore(span, slot.firstChild);
+      }
+    }
+  }
+
   apply.addEventListener("click", () => {
     if (!vscode) return;
     vscode.postMessage({ command: "apply", changes: [...pending].map(([id, value]) => ({ id, value })) });
@@ -429,6 +492,7 @@ const CLIENT = `
     }
     pending.clear();
     paint();
+    ask();
   });
   const head = document.querySelector(".head");
   const headHeight = () => (head ? head.offsetHeight : 62);
@@ -520,6 +584,7 @@ const CLIENT = `
   addEventListener("message", (e) => {
     const msg = e.data;
     if (msg && msg.command === "confirm") showConfirm(msg);
+    if (msg && msg.command === "rejections") showRejections(msg.rejected);
   });
 
   paint();
@@ -556,9 +621,10 @@ const RAIL_MIN_HEADINGS = 3;
 const RAIL_MIN_ITEMS = 40;
 
 /** Standalone HTML for the same markup the webview uses, so the preview is the product. */
-export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitle?: string; interactive?: boolean } = {}): string {
+export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitle?: string; interactive?: boolean; echo?: EchoMode } = {}): string {
   const variant = opts.variant ?? "hybrid";
   const interactive = opts.interactive ?? false;
+  const echoMode = opts.echo ?? "auto";
   const { links, rail } = sectionMap(model.items);
   const railOn = rail.length >= RAIL_MIN_HEADINGS && model.items.length >= RAIL_MIN_ITEMS;
   // Each <h> opens a card and the next heading closes it, so a section reads as one block however
@@ -574,7 +640,7 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
   const rows = groups
     .map((g) => {
       const html = g.at
-        .map((index, position) => rowHtml(model.items[index] as FormItem, interactive, links[index] as { anchor?: string; section?: string }, position === g.at.length - 1))
+        .map((index, position) => rowHtml(model.items[index] as FormItem, interactive, links[index] as { anchor?: string; section?: string }, position === g.at.length - 1, echoMode))
         .join("\n");
       return g.card ? `<div class="sect">${html}</div>` : html;
     })

@@ -106,15 +106,42 @@ test("items sharing one annotation line are separate rows and compose into one w
   assert.equal(plan.edits[0]?.text, "0x03FC0003U", "the two checked bits, not whichever row won the id");
 });
 
-test("a field in a hex word echoes the file's notation, without a bit column", () => {
-  const parsed = parseSource([MARKER, "// <o1.20..31>BA <0x0-0xFFF00000:0x100000><#/0x100000>", "    _WDWORD(0xFFE00000, 0x010024A9);", END].join("\n"));
-  const html = renderFormHtml(buildForm(parsed), { interactive: true });
-  assert.ok(!html.includes("bitcol"), "the bit column left the form for good");
-  assert.match(html, /value="16777216"/, "the input holds the scaled value as a plain number");
-  assert.match(html, /= 0x01000000</, "and the row says how the file writes that value");
+test("a number box holds the number the way the file writes it", () => {
+  const hexWord = buildForm(parseSource([MARKER, "// <o>Prescaler <0-255>", "#define PSC 0x0A", END].join("\n"))).items.find((i) => i.name === "PSC");
+  assert.equal(hexWord?.numberText, "0x0A", "the file pads to two digits, and the box copies the whole span");
+  assert.equal(hexWord?.displayNumber, 10, "the number behind it is still a number");
 
-  const plain = renderFormHtml(buildForm(parseSource([MARKER, "// <o>Stack <0-2048>", "#define STACK 1024", END].join("\n"))), { interactive: true });
-  assert.ok(!plain.includes('class="hint"'), "a decimal value in a decimal file echoes nothing");
+  const decimal = buildForm(parseSource([MARKER, "// <o>Stack <0-2048>", "#define STACK 1024", END].join("\n"))).items.find((i) => i.name === "STACK");
+  assert.equal(decimal?.numberText, "1024", "a decimal file keeps a decimal box");
+
+  const field = buildForm(parseSource([MARKER, "// <o1.20..31>BA <0x0-0xFFF00000:0x100000><#/0x100000>", "    _WDWORD(0xFFE00000, 0x010024A9);", END].join("\n"))).items.find((i) => i.label === "BA");
+  assert.equal(field?.numberText, "0x1000000", "a field's own value is not padded out to the width of the whole word");
+
+  const html = renderFormHtml(buildForm(parseSource([MARKER, "// <o>Prescaler <0-255>", "#define PSC 0x0A", END].join("\n"))), { interactive: true });
+  assert.ok(!html.includes("bitcol"), "the bit column left the form for good");
+  assert.match(html, /type="text" data-role="value" value="0x0A"/, "a number input cannot hold 0x0A, a text box can");
+});
+
+test("a box never holds a number the core would read back as something else", () => {
+  const octal = buildForm(parseSource([MARKER, "// <o>Period <f.o>", "#define PERIOD 15", END].join("\n"))).items.find((i) => i.name === "PERIOD");
+  assert.equal(octal?.value, "017", "the row reads as C octal");
+  assert.equal(octal?.numberText, "15", "the box stays decimal: the parser has no octal, so 017 would come back as 17");
+});
+
+test("the other reading shows up only where the box is not the file's own number", () => {
+  const scaled = parseSource([MARKER, "// <o1.20..31>BA <0x0-0xFFF00000:0x100000><#/0x100000>", "    _WDWORD(0xFFE00000, 0x010024A9);", END].join("\n"));
+  const plain = parseSource([MARKER, "// <o>Prescaler <0-255>", "#define PSC 0x0A", END].join("\n"));
+
+  const autoScaled = renderFormHtml(buildForm(scaled), { interactive: true });
+  assert.match(autoScaled, /value="0x1000000"/, "the box holds the scaled number in the file's base");
+  assert.match(autoScaled, /= 16777216</, "and the scaled row says what that number is in plain decimal");
+  assert.match(autoScaled, /stored \/1048576/, "with the scale itself spelled out next to it");
+
+  const autoPlain = renderFormHtml(buildForm(plain), { interactive: true });
+  assert.ok(!autoPlain.includes('class="hint"'), "a box that already matches the file explains nothing further");
+  assert.match(renderFormHtml(buildForm(plain), { interactive: true, echo: "always" }), /= 10</, "always offers the reading wherever the box is not decimal");
+  assert.match(renderFormHtml(buildForm(scaled), { interactive: true, echo: "never" }), /stored \/1048576/, "never still keeps the scale, which is not a reading");
+  assert.ok(!renderFormHtml(buildForm(scaled), { interactive: true, echo: "never" }).includes("= 16777216"), "but the reading is gone");
 });
 
 test("values living in code statements are rewritten in place", () => {
