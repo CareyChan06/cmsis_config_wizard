@@ -219,9 +219,11 @@ const SKINS: Record<Skin, string> = {
   hybrid: `
     body { --r: 5px; font: 13px/1.45 var(--vscode-font-family, system-ui); background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode-editor-foreground, #d4d4d4); margin: 0; }
     .wrap { max-width: 900px; margin: 0 auto; padding: 0 18px 24px; }
-    .head { position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background, #1e1e1e); padding: 12px 0 8px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .head { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; gap: 12px; background: var(--vscode-editor-background, #1e1e1e); padding: 12px 0 8px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
+    .head .hmain { flex: 1 1 auto; min-width: 0; }
     .head h1 { font-size: 17px; font-weight: 600; margin: 0 0 2px; }
     .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
+    .head #refresh { flex: 0 0 auto; padding: 3px 10px; font-size: 12px; }
     .body { padding-top: 4px; }
     .layout { display: flex; gap: 20px; align-items: flex-start; }
     .main { flex: 1 1 auto; min-width: 0; }
@@ -373,6 +375,9 @@ const CLIENT = `
   apply.addEventListener("click", () => {
     if (!vscode) return;
     vscode.postMessage({ command: "apply", changes: [...pending].map(([id, value]) => ({ id, value })) });
+  });
+  document.getElementById("refresh").addEventListener("click", () => {
+    if (vscode) vscode.postMessage({ command: "refresh" });
   });
   revert.addEventListener("click", () => {
     for (const [id, value] of startValues) {
@@ -529,7 +534,7 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
 <html lang="en"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
 <style>${SKINS[variant]}${MODAL_CSS}</style></head>
 <body><div class="wrap">
-<div class="head"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${model.items.length} items · ${locked} locked</div></div>
+<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${model.items.length} items · ${locked} locked</div></div>${interactive ? `<button class="ghost" id="refresh" title="重新读取这个文件；面板里还没写回的输入会被丢弃">Refresh</button>` : ""}</div>
 <div class="body${railOn ? " layout" : ""}">${railHtml}<div class="main">
 ${rows}
 </div></div>

@@ -29,11 +29,12 @@ class WorkspaceEdit {
 
 /** Run the built extension against a stand-in for the VS Code host. */
 function withHost({ confirmAccepted = true, confirmCalls = [], saveResult = true, source = SOURCE } = {}) {
+  let current = source;
   const calls = { applied: [], status: [], info: [], error: [], saved: 0, html: "", messageHandler: null, panels: [], revealed: 0 };
   const document = {
     uri: { toString: () => "file:///tmp/wired.h" },
     fileName: "/tmp/wired.h",
-    getText: () => source,
+    getText: () => current,
     save: async () => {
       calls.saved++;
       return saveResult;
@@ -116,7 +117,7 @@ function withHost({ confirmAccepted = true, confirmCalls = [], saveResult = true
   const extension = require("../dist/extension.js");
   extension.activate({ subscriptions: [], extensionUri: null, extensionPath: "/tmp" });
   Module._load = original;
-  return { calls, document };
+  return { calls, document, setSource: (text) => (current = text) };
 }
 
 function idOf(html, name) {
@@ -210,6 +211,22 @@ test("opening the wizard twice on one file reveals the same panel instead of sta
   calls.panels[0].dispose();
   await calls.command();
   assert.equal(calls.panels.length, 2, "a closed panel is replaced when the command runs again");
+});
+
+test("the header refresh button re-reads the file into the same panel without writing", async () => {
+  const { calls, setSource } = withHost();
+  await calls.command();
+  assert.match(calls.html, /id="refresh"/, "the header carries a refresh control");
+  assert.match(calls.html, /postMessage\(\{ command: "refresh" \}\)/, "the form asks the extension to re-read");
+  assert.match(calls.html, /· 2 items ·/);
+
+  setSource(SOURCE.replace(END, "// <q>Extra\n#define EXTRA 0\n" + END));
+  await calls.messageHandler({ command: "refresh" });
+
+  assert.match(calls.html, /· 3 items ·/, "the re-rendered form sees the new row");
+  assert.equal(calls.panels.length, 1, "the panel is re-rendered, not replaced");
+  assert.equal(calls.applied.length, 0, "refreshing never writes to the file");
+  assert.equal(calls.saved, 0);
 });
 
 test("a save that the editor refuses is reported instead of claimed as written", async () => {

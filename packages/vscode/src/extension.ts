@@ -133,6 +133,10 @@ class WizardPanel {
   }
 
   private async onMessage(message: { command?: string; changes?: unknown; id?: number; accepted?: boolean }): Promise<void> {
+    if (message.command === "refresh") {
+      this.render();
+      return;
+    }
     if (message.command === "confirm-answer") {
       const open = this.pending;
       if (open && open.id === message.id) {
