@@ -253,6 +253,16 @@ test("the script the panel ships is JavaScript the webview can actually run", ()
   assert.ok(!/\(d\+\)/.test(scripts[0]), "and no regex in it lost its backslash on the way out");
 });
 
+test("an <n> line reads as secondary and is never counted as an item", () => {
+  const source = [MARKER, "// <n>Device pack: ARM.CMSIS.5.9.0", "// <h>Group", "// <o>A <0-9>", "#define A 1", "//   <i>Explains A", "// </h>", "// <h>Second", "//   <o>B <0-9>", "#define B 2", "// </h>", END].join("\n");
+  const html = renderFormHtml(buildForm(parseSource(source), "pack.h"), { variant: "hybrid" });
+
+  assert.match(html, /<div class="hcount">2 项 · 0 项只读<\/div>/, "two controls — not two controls plus two headings plus a note");
+  assert.match(html, /<div class="row note[^"]*"[^>]*><span class="label">Device pack: ARM\.CMSIS\.5\.9\.0<\/span>/, "the <n> line stays where the file wrote it");
+  assert.match(html, /\.note \{ color: var\(--vscode-descriptionForeground, #9d9d9d\); font-size: 11px; \}/, "one step down in size, same colour — fainter would be unreadable");
+  assert.match(html, /\.row\.note::after \{ background: transparent; \}/, "and no divider, which is what made it look like an item with nothing to set");
+});
+
 test("the header ranks what the file is, where it is, and how big the form is", () => {
   const parsed = parseSource([MARKER, "// <o>A <0-9>", "#define A 1", "// <s>Name", '#define N "x"', END].join("\n"));
   const model = buildForm(parsed, "RTE_Device.h");

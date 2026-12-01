@@ -253,7 +253,8 @@ const SKINS: Record<Skin, string> = {
     .rail a:hover { color: #101010; text-decoration: underline; }
     .rail a.active { color: #101010; font-weight: 600; }
     .heading { scroll-margin-top: 8px; }
-    .note { color: #5a5a5a; font-style: italic; }
+    .note { color: #5a5a5a; font-style: italic; font-size: 11px; }
+    .row.note::after { background: transparent; }
     .foot { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid #dcdcdc; background: #f7f7f7; }
     .foot .status { flex: 1 1 auto; color: #5a5a5a; font-size: 12px; }
     button { font: inherit; padding: 4px 14px; }
@@ -304,7 +305,9 @@ const SKINS: Record<Skin, string> = {
     .rail a:hover { color: var(--vscode-textLink-foreground, #3794ff); text-decoration: underline; }
     .rail a.active { color: var(--vscode-foreground, #d4d4d4); }
     .heading { scroll-margin-top: calc(var(--head-h, 62px) + 10px); }
-    .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .note { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 11px; }
+    /* A line that belongs to no item needs no divider, or it reads as an item without a control. */
+    .row.note::after { background: transparent; }
     .prob { font-size: 12px; padding: 3px 6px; }
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 12px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     button { font: inherit; padding: 5px 14px; background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
@@ -359,7 +362,9 @@ const SKINS: Record<Skin, string> = {
     .prob { font-size: 12px; padding: 3px 6px; background: none; color: var(--vscode-errorForeground, #f48771); }
     .prob:hover { background: none; text-decoration: underline; }
     .hint { white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .note { color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .note { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 11px; }
+    /* A line that belongs to no item needs no divider, or it reads as an item without a control. */
+    .row.note::after { background: transparent; }
     /* A description closing a card needs no line of its own. */
     .help.tail { margin-bottom: 5px; padding-bottom: 0; border-bottom: 0; }
     .why.last.tail { margin-bottom: 5px; padding-bottom: 0; border-bottom: 0; }
@@ -948,6 +953,8 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
         .join("")}</nav>`
     : "";
   const locked = model.items.filter((i) => i.readOnly && i.kind !== "note" && i.kind !== "heading").length;
+  // The header counts the things you can set: a section title and a free-standing `<n>` line are not items.
+  const controls = model.items.filter((i) => i.kind !== "note" && i.kind !== "heading").length;
   const faults = model.items.reduce((n, i) => n + (i.violation ? 1 : 0) + i.errors.length, 0);
   // The count is the jump: one button in the footer's left slot, no separate "jump to" link.
   const foot = `<div class="foot"><button class="prob" id="problems"${faults ? "" : " hidden"} title="${escape(s("foot.errorsTip"))}">${escape(s("foot.errors", faults, pluralWord(locale, faults, "error", "errors")))}</button><span class="status" id="status"></span><button class="ghost" id="revert">${escape(s("foot.revert"))}</button><button id="apply" ${interactive ? "disabled" : ""}>${escape(s("foot.apply"))}</button></div>`;
@@ -959,7 +966,7 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
   const dir = cut > 0 ? where.slice(0, cut) : where;
   const head = `<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1>${
     where ? `<div class="sub" title="${escape(where)}">${escape(middleOut(dir))}</div>` : ""
-  }</div><div class="hcount">${escape(s("head.items", model.items.length, locked))}</div>${interactive ? `<button class="ghost" id="refresh" title="${escape(s("head.refreshTip"))}">${escape(s("head.refresh"))}</button>` : ""}</div>`;
+  }</div><div class="hcount">${escape(s("head.items", controls, locked))}</div>${interactive ? `<button class="ghost" id="refresh" title="${escape(s("head.refreshTip"))}">${escape(s("head.refresh"))}</button>` : ""}</div>`;
   return `<!DOCTYPE html>
 <html lang="${escape(s("lang"))}"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
 <style>${SKINS[variant]}${MODAL_CSS}</style></head>
