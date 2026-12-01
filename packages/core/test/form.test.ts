@@ -149,12 +149,13 @@ test("the other reading shows up only where the box is not the file's own number
   const autoScaled = renderFormHtml(buildForm(scaled), { interactive: true });
   assert.match(autoScaled, /value="0x1000000"/, "the box holds the scaled number in the file's base");
   assert.match(autoScaled, /= 16777216</, "and the scaled row says what that number is in plain decimal");
-  assert.match(autoScaled, /stored \/1048576/, "with the scale itself spelled out next to it");
+  assert.match(autoScaled, /存 \/1048576/, "with the scale itself spelled out next to it");
+  assert.match(renderFormHtml(buildForm(scaled), { interactive: true, locale: "en" }), /stored \/1048576/, "and English keeps its own wording");
 
   const autoPlain = renderFormHtml(buildForm(plain), { interactive: true });
   assert.ok(!autoPlain.includes('class="hint"'), "a box that already matches the file explains nothing further");
   assert.match(renderFormHtml(buildForm(plain), { interactive: true, echo: "always" }), /= 10</, "always offers the reading wherever the box is not decimal");
-  assert.match(renderFormHtml(buildForm(scaled), { interactive: true, echo: "never" }), /stored \/1048576/, "never still keeps the scale, which is not a reading");
+  assert.match(renderFormHtml(buildForm(scaled), { interactive: true, echo: "never" }), /存 \/1048576/, "never still keeps the scale, which is not a reading");
   assert.ok(!renderFormHtml(buildForm(scaled), { interactive: true, echo: "never" }).includes("= 16777216"), "but the reading is gone");
 });
 
@@ -281,6 +282,20 @@ test("what the parser could not read lands on the nearest row at or below it", (
   assert.match(clean, /id="problems" hidden/, "a form with nothing wrong says nothing");
 });
 
+test("a file the editor decoded wrongly is named and refuses every write", () => {
+  const parsed = parseSource([MARKER, "// <o>Stack size <0-1024> \uFFFD", "#define STACK 512", END].join("\n"));
+  assert.equal(parsed.encoding, "bad-decode", "a replacement character means a byte the codec could not read");
+  assert.equal(parseSource([MARKER, "// <o>Stack size <0-1024>", "#define STACK 512", END].join("\n")).encoding, "utf-8", "an ordinary file is untouched by this");
+
+  const html = renderFormHtml(buildForm(parsed), { interactive: true });
+  assert.match(html, /class="row ctl[^"]*badrow"/, "it is on the screen before anyone edits");
+  assert.match(html, /<div class="wline"[^>]*>文件按当前编码有 1 个字符读不出来/, "in words, with the fix in the sentence");
+
+  const plan = planChanges(parsed, [{ id: buildForm(parsed).items.find((i) => i.name === "STACK")?.id as string, value: 999 }]);
+  assert.equal(plan.edits.length, 0, "no edit can be sure it lands on the right bytes");
+  assert.equal(explain(plan.rejected[0]?.reason ?? "", "typed").chip, "编码", "and the refusal uses the same words");
+});
+
 test("an emptied or fractional number box is refused instead of writing zero", () => {
   const parsed = parseSource([MARKER, "// <o>Prescaler <0-255>", "#define PSC 0x0A", END].join("\n"));
   const item = buildForm(parsed).items.find((i) => i.name === "PSC");
@@ -293,4 +308,40 @@ test("an emptied or fractional number box is refused instead of writing zero", (
   // What a person can type is what a C literal can hold, and the file's own notation still wins.
   assert.equal(planChanges(parsed, [{ id: item.id, value: "0x1F" }]).edits[0]?.text, "0x1F");
   assert.equal(planChanges(parsed, [{ id: item.id, value: "0b101" }]).edits[0]?.text, "0x05");
+});
+
+test("one language per panel, with every string coming from the same table", () => {
+  const parsed = parseSource([MARKER, "// <o>Level <1-8>", "#define LEVEL 42", END].join("\n"));
+  const zh = renderFormHtml(buildForm(parsed), { interactive: true });
+  const en = renderFormHtml(buildForm(parsed), { interactive: true, locale: "en" });
+
+  assert.match(zh, /<html lang="zh-CN">/);
+  assert.match(en, /<html lang="en">/);
+  assert.match(zh, /id="problems"[^>]*>1 处错误</);
+  assert.match(en, /id="problems"[^>]*>1 error</, "English agrees the count with the word after it");
+  assert.match(en, /<div class="wline"[^>]*>the file holds 42, outside the 1…8 the annotation allows</);
+  assert.match(en, /<span class="hint range">valid range 1…8<\/span>/);
+  assert.match(en, /<script id="ui-strings" type="application\/json">/, "the client gets its words as data, not as hardcoded text");
+  const decode = (n: number, locale: "zh" | "en"): string => explain(`parse:bad-decode:the text holds ${n} character${n === 1 ? "" : "s"} the decoder could not read`, "file", locale).text;
+  assert.match(decode(1, "en"), /^1 character of this file/, "and English counts it the same way");
+  assert.match(decode(4, "en"), /^4 characters of this file/);
+  assert.match(decode(1, "zh"), /^文件按当前编码有 1 个字符/);
+
+  for (const reason of [
+    "42 is outside the range 1..8",
+    "9 does not follow the step of 2",
+    "no code symbol follows the annotation",
+    "2 of 5 lines in the block are commented",
+    "the box is empty, so there is nothing to write",
+    "the file was decoded with the wrong encoding, so its byte positions cannot be trusted",
+    "parse:unclosed-block:h block opened here is never closed",
+    "parse:bad-decode:the text holds 4 characters the decoder could not read, so this file is not UTF-8",
+    "something the table has never heard of",
+  ]) {
+    for (const locale of ["zh", "en"] as const) {
+      const said = explain(reason, "file", locale);
+      assert.ok(!said.chip.startsWith("chip."), `${reason} has a chip in ${locale}`);
+      assert.ok(!said.text.startsWith("why."), `${reason} has a sentence in ${locale}`);
+    }
+  }
 });

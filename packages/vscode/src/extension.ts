@@ -10,12 +10,16 @@ import {
   Disposable,
   WorkspaceEdit,
   commands,
+  env,
   window,
   workspace,
 } from "vscode";
 
-import { buildForm, explain, parseSource, planChanges, previewEdits, renderFormHtml } from "@cmsis-wizard/core";
-import type { ChangePlan, EchoMode, FormChange, ParsedSource } from "@cmsis-wizard/core";
+import { buildForm, explain, noteText, parseSource, pickLocale, planChanges, previewEdits, renderFormHtml, say } from "@cmsis-wizard/core";
+import type { ChangePlan, EchoMode, FormChange, Locale, ParsedSource } from "@cmsis-wizard/core";
+
+/** The panel speaks the language the editor was started in, out of the two the core ships. */
+const panelLocale = (): Locale => pickLocale(env.language);
 
 /** The one display preference: how often a number box gets the same value read in the other base. */
 function echoMode(): EchoMode {
@@ -29,7 +33,7 @@ async function writeBack(doc: TextDocument, plan: ChangePlan): Promise<boolean> 
     edit.replace(doc.uri, new Range(change.line, change.start, change.line, change.end), change.text);
   }
   if (!(await workspace.applyEdit(edit))) {
-    window.showErrorMessage("向导写回被取消。");
+    window.showErrorMessage(say(panelLocale())("write.cancelled"));
     return false;
   }
   const count = plan.edits.length;
@@ -40,10 +44,8 @@ async function writeBack(doc: TextDocument, plan: ChangePlan): Promise<boolean> 
     saved = false;
   }
   // A read-only pack file is common, and VS Code reports the save failure itself.
-  window.setStatusBarMessage(
-    saved ? `Configuration Wizard：已写回 ${count} 处` : `Configuration Wizard：${count} 处只改到编辑器，文件未保存（只读？）`,
-    saved ? 6000 : 12000,
-  );
+  const s = say(panelLocale());
+  window.setStatusBarMessage(saved ? s("write.done", count) : s("write.unsaved", count), saved ? 6000 : 12000);
   return true;
 }
 
@@ -109,13 +111,15 @@ class WizardPanel {
   private askConfirm(parsed: ParsedSource, plan: ChangePlan): Promise<boolean> {
     const id = ++this.seq;
     this.cancelConfirm();
+    const locale = panelLocale();
     const payload = {
       command: "confirm" as const,
       id,
       count: plan.edits.length,
       file: basename(this.doc.fileName),
-      rows: previewEdits(parsed, plan.edits),
-      notes: plan.notes,
+      // The core states its rounding notes in English; the confirmation says them in the panel's language.
+      rows: previewEdits(parsed, plan.edits).map((row) => (row.note ? { ...row, note: noteText(row.note, locale) } : row)),
+      notes: plan.notes.map((one) => noteText(one, locale)),
     };
     // Registered before the request is sent: the answer can arrive as soon as the webview has it.
     return new Promise((resolve) => {
@@ -128,7 +132,7 @@ class WizardPanel {
     this.cancelConfirm();
     const parsed = parseSource(this.doc.getText());
     if (!parsed.region) {
-      this.panel.webview.html = "<p>这个文件里没有 Configuration Wizard 区域。</p>";
+      this.panel.webview.html = `<p>${say(panelLocale())("no-region")}</p>`;
       return;
     }
     this.panel.webview.html = renderFormHtml(buildForm(parsed, basename(this.doc.fileName)), {
@@ -136,6 +140,7 @@ class WizardPanel {
       subtitle: this.doc.fileName,
       interactive: true,
       echo: echoMode(),
+      locale: panelLocale(),
     });
   }
 
@@ -143,7 +148,7 @@ class WizardPanel {
   private showRejections(rejected: { id: string; reason: string }[]): void {
     void this.panel.webview.postMessage({
       command: "rejections",
-      rejected: rejected.map((r) => ({ id: r.id, reason: r.reason, note: explain(r.reason, "typed").text })),
+      rejected: rejected.map((r) => ({ id: r.id, reason: r.reason, text: explain(r.reason, "typed", panelLocale()).text })),
     });
   }
 
@@ -193,13 +198,14 @@ class WizardPanel {
 export function activate(context: ExtensionContext): void {
   context.subscriptions.push(
     commands.registerCommand("cmsisWizard.open", async (uri?: Uri) => {
+      const s = say(panelLocale());
       const doc = uri ? await workspace.openTextDocument(uri) : window.activeTextEditor?.document;
       if (!doc) {
-        window.showInformationMessage("先打开一个 .c / .h 文件，再运行 Configuration Wizard。");
+        window.showInformationMessage(s("open-first"));
         return;
       }
       if (!parseSource(doc.getText()).region) {
-        window.showInformationMessage(`${basename(doc.fileName)} 里没有 Configuration Wizard 区域（找不到 <<< Use Configuration Wizard in Context Menu >>>）。`);
+        window.showInformationMessage(s("no-region-file", basename(doc.fileName)));
         return;
       }
       WizardPanel.open(doc);

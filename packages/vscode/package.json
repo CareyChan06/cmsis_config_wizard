@@ -1,8 +1,8 @@
 {
   "name": "cmsis-config-wizard",
-  "displayName": "CMSIS Configuration Wizard",
-  "description": "Read and edit Keil/CMSIS Configuration Wizard annotations without touching the source by hand.",
-  "version": "0.1.6",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "version": "0.1.7",
   "publisher": "carey",
   "private": true,
   "license": "UNLICENSED",
@@ -22,7 +22,7 @@
     "commands": [
       {
         "command": "cmsisWizard.open",
-        "title": "Configuration Wizard: 打开当前文件的向导",
+        "title": "%command.open%",
         "icon": "$(edit)"
       }
     ],
@@ -43,7 +43,7 @@
       ]
     },
     "configuration": {
-      "title": "Configuration Wizard",
+      "title": "%configuration.title%",
       "properties": {
         "cmsisWizard.valueEcho": {
           "type": "string",
@@ -54,11 +54,11 @@
           ],
           "default": "auto",
           "enumDescriptions": [
-            "只在带缩放的行旁边补一句另一进制的读法（那里框里的数不是文件里的数）",
-            "每个非十进制的数值框旁边都给另一进制的读法",
-            "一律不给；带缩放行的 stored 说明仍然保留"
+            "%config.valueEcho.auto%",
+            "%config.valueEcho.always%",
+            "%config.valueEcho.never%"
           ],
-          "markdownDescription": "数值框里写的就是文件里那一段（`0x01000000`、`0xDD`）。这一项决定框左边要不要再写一遍同一个数的另一进制读法。"
+          "markdownDescription": "%config.valueEcho%"
         }
       }
     }

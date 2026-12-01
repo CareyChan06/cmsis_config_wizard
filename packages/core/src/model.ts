@@ -56,12 +56,24 @@ export function parseSource(text: string): ParsedSource {
   const diagnostics: Diagnostic[] = [];
   const bom = text.charCodeAt(0) === 0xfeff;
   const body = bom ? text.slice(1) : text;
+  const unreadable = (body.match(/\uFFFD/g) ?? []).length;
+  const encoding: ParsedSource["encoding"] = unreadable ? "bad-decode" : bom ? "utf-8-bom" : "utf-8";
   const { lines, eols } = splitLines(body);
   const region = findRegion(lines, diagnostics);
   const nodes: Node[] = [];
   const annotations: Annotation[] = [];
   if (!region) {
-    return { lines, eols, bom, encoding: bom ? "utf-8-bom" : "utf-8", region, nodes, annotations, diagnostics };
+    return { lines, eols, bom, encoding, region, nodes, annotations, diagnostics };
+  }
+  // A replacement character means the caller decoded the file with the wrong codec: the byte behind it is
+  // gone, so every column on that line — and every line after it — may be off by one.
+  if (unreadable) {
+    diagnostics.push({
+      severity: "warning",
+      code: "bad-decode",
+      line: region.markerLine,
+      message: `the text holds ${unreadable} character${unreadable === 1 ? "" : "s"} the decoder could not read, so this file is not UTF-8`,
+    });
   }
 
   const stack: GroupNode[] = [];
@@ -255,5 +267,5 @@ export function parseSource(text: string): ParsedSource {
     diagnostics.push({ severity: "warning", code: "unclosed-block", line: group.line, message: `${group.letter} block opened here is never closed` });
   }
 
-  return { lines, eols, bom, encoding: bom ? "utf-8-bom" : "utf-8", region, nodes, annotations, diagnostics };
+  return { lines, eols, bom, encoding, region, nodes, annotations, diagnostics };
 }

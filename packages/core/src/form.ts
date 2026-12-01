@@ -3,6 +3,8 @@ import type { ControlReadout } from "./accessor.ts";
 import { editWrites, valueSpanKey } from "./edit.ts";
 import type { FileEdit, WriteIntent } from "./edit.ts";
 import { editToggle, readToggle } from "./toggle.ts";
+import { pluralWord, say, UI } from "./i18n.ts";
+import type { Locale } from "./i18n.ts";
 import { parseNumber } from "./values.ts";
 import type { ControlNode, Diagnostic, GroupNode, Node, ParsedSource } from "./types.ts";
 
@@ -21,8 +23,9 @@ export interface FormNumber {
   max: number | undefined;
   step: number | undefined;
   scale: string | undefined;
-  /** The range and step as the annotation writes them, which is what an editing hint has to quote. */
+  /** The range as the annotation writes it, which is what an editing hint has to quote. */
   limit: string | undefined;
+  stepRaw: string | undefined;
 }
 
 export interface FormItem {
@@ -102,7 +105,8 @@ function numberInfo(node: ControlNode): FormNumber | undefined {
     max: range?.max.value,
     step: range?.step?.value,
     scale: scale ? `${scale.op}${scale.operand}` : undefined,
-    limit: range ? `${range.min.raw}…${range.max.raw}${range.step ? `，步进 ${range.step.raw}` : ""}` : undefined,
+    limit: range ? `${range.min.raw}…${range.max.raw}` : undefined,
+    stepRaw: range?.step?.raw,
   };
 }
 
@@ -368,74 +372,87 @@ const SKINS: Record<Skin, string> = {
   `,
 };
 
+interface Complaint {
+  /** Which `why.*` sentence and which `chip.*` name to use. */
+  key: string;
+  chip: string;
+  args: (string | number | undefined)[];
+}
+
 /**
- * The core's English reason in the two forms the panel has room for: a short name for the kind of
- * problem, and one sentence worth reading. A read-only row prints both; an error icon carries the
- * sentence with the English behind it.
+ * Sort the core's English reason into one entry of the string table.
  *
  * `origin` says who the bad value belongs to. The same range complaint means "the file already says
  * this" when the renderer finds it and "you typed this" when the core refused a box, and only the
  * first one may blame the file.
  */
-export function explain(reason: string, origin: "file" | "typed" = "file"): { chip: string; text: string } {
+function classify(
+  reason: string,
+  origin: "file" | "typed",
+  s: (key: string, ...args: (string | number | undefined)[]) => string,
+  word: (n: number, one: string, many: string) => string,
+): Complaint | undefined {
   const line = /^line (\d+) `([\s\S]*?)` has no/.exec(reason);
-  if (line) {
-    const written = (line[2] as string).trim() || "空白";
-    return { chip: "无值行", text: `它下面那行（第 ${line[1]} 行）只有 ${written}，没有可改的数值` };
-  }
-  if (reason === "no code symbol follows the annotation") return { chip: "没绑定", text: "注解后面找不到代码符号，没有可改的值" };
-  if (/#define without a value|^no value$|^empty value$/.test(reason)) return { chip: "没有值", text: "这个宏后面没有写值" };
+  if (line) return { key: "novalue-line", chip: "novalue-line", args: [line[1], (line[2] as string).trim() || s("blank")] };
+  if (reason === "no code symbol follows the annotation") return { key: "unbound-annotation", chip: "unbound-annotation", args: [] };
+  if (/#define without a value|^no value$|^empty value$/.test(reason)) return { key: "no-value", chip: "no-value", args: [] };
   const span = /^the value spans lines (\d+)\.\.(\d+)/.exec(reason);
-  if (span) return { chip: "跨行值", text: `这个值写在第 ${span[1]} 到 ${span[2]} 行，一次替换装不下` };
-  if (/^value expression/.test(reason)) return { chip: "表达式", text: "值是表达式，改写它等于替你改代码" };
-  if (/cannot edit a symbol value/.test(reason)) return { chip: "宏名", text: "它的值是另一个宏的名字，改它得先动那个宏" };
-  if (/cannot edit a char value/.test(reason)) return { chip: "字符", text: "值是字符常量，向导不改写" };
-  if (/cannot edit a array value/.test(reason)) return { chip: "数组", text: "值是数组，一次替换装不下" };
-  if (/has no <\/c>/.test(reason)) return { chip: "代码块", text: "这一段没写 </c>，判不出要改哪些行" };
-  if (/covers no lines/.test(reason)) return { chip: "代码块", text: "跳过之后到 </c> 之间已经没有代码行" };
-  if (/covers only annotation lines/.test(reason)) return { chip: "代码块", text: "这一段里只有注解行，没有代码可改" };
+  if (span) return { key: "span-lines", chip: "span-lines", args: [span[1], span[2]] };
+  if (/^value expression/.test(reason)) return { key: "expression", chip: "expression", args: [] };
+  if (/cannot edit a symbol value/.test(reason)) return { key: "symbol", chip: "symbol", args: [] };
+  if (/cannot edit a char value/.test(reason)) return { key: "char", chip: "char", args: [] };
+  if (/cannot edit a array value/.test(reason)) return { key: "array", chip: "array", args: [] };
+  if (/has no <\/c>/.test(reason)) return { key: "no-close", chip: "no-close", args: [] };
+  if (/covers no lines/.test(reason)) return { key: "covers-none", chip: "covers-none", args: [] };
+  if (/covers only annotation lines/.test(reason)) return { key: "covers-annotations", chip: "covers-annotations", args: [] };
 
   const outside = /^(\S+) is outside the range (.+)\.\.(.+)$/.exec(reason);
-  if (outside) {
-    const limit = `不在注解允许的 ${outside[2]}…${outside[3]} 里`;
-    return { chip: "超范围", text: origin === "file" ? `文件里写的是 ${outside[1]}，${limit}` : `${outside[1]} ${limit}` };
-  }
+  if (outside) return { key: `range.${origin}`, chip: "range", args: [outside[1], outside[2], outside[3]] };
   const step = /^(\S+) does not follow the step of (.+)$/.exec(reason);
-  if (step) {
-    const gap = `跟注解标的步进 ${step[2]} 对不上`;
-    return { chip: "步进", text: origin === "file" ? `文件里写的是 ${step[1]}，${gap}` : `${step[1]} ${gap}` };
-  }
+  if (step) return { key: `step.${origin}`, chip: "step", args: [step[1], step[2]] };
   const mixed = /^(\d+) of (\d+) lines in the block are commented$/.exec(reason);
-  if (mixed) return { chip: "混排", text: `块里 ${mixed[2]} 行有 ${mixed[1]} 行被注释掉了，开关状态不一致` };
+  if (mixed) return { key: "mixed", chip: "mixed", args: [mixed[2], mixed[1]] };
 
   // What a typed value can be refused for.
-  if (/^the box is empty/.test(reason)) return { chip: "空框", text: "框里是空的，没有要写的内容" };
+  if (/^the box is empty/.test(reason)) return { key: "empty-box", chip: "empty-box", args: [] };
   const whole = /^"([\s\S]*)" is not a whole number/.exec(reason);
-  if (whole) return { chip: "非整数", text: `${whole[1]} 不是整数，文件里存的是整数` };
+  if (whole) return { key: "not-whole", chip: "not-whole", args: [whole[1]] };
   const numb = /^"([\s\S]*)" is not a number$/.exec(reason);
-  if (numb) return { chip: "不是数", text: `${numb[1]} 打不出一个数` };
-  if (/no longer in the file/.test(reason)) return { chip: "过期", text: "这一项已经不在文件里了，重开向导再看" };
-  if (/only takes a checkbox value$/.test(reason)) return { chip: "内部", text: "代码开关只接受勾选值" };
-  if (/no single-line value span|spans more than one line/.test(reason)) return { chip: "跨行值", text: "这个值跨了好几行，一次替换装不下" };
+  if (numb) return { key: "not-number", chip: "not-number", args: [numb[1]] };
+  if (/no longer in the file/.test(reason)) return { key: "stale", chip: "stale", args: [] };
+  if (/decoded with the wrong encoding/.test(reason)) return { key: "bad-decode", chip: "bad-decode", args: [] };
+  if (/only takes a checkbox value$/.test(reason)) return { key: "checkbox-only", chip: "checkbox-only", args: [] };
+  if (/no single-line value span|spans more than one line/.test(reason)) return { key: "no-span", chip: "no-span", args: [] };
 
   // What the parser could not make sense of, tagged with its code where buildForm attaches it.
   const parse = /^parse:([a-z-]+):([\s\S]*)$/.exec(reason);
   if (parse) {
-    const token = /^(\S+) /.exec(parse[2] as string)?.[1] ?? "";
-    switch (parse[1]) {
-      case "literal-token": return { chip: "读不懂", text: `${token} 既不是注解项也不是修饰符，按普通文字留着` };
-      case "unclosed-block": return { chip: "没闭合", text: `这一节的 <${token}> 一直没关掉，后面的层级和分组可能不准` };
-      case "stray-close": return { chip: "多关", text: `${token} 没有对应的开` };
-      case "mismatched-close": return { chip: "错关", text: `${token} 关的是另一种块` };
-      case "unbound": return { chip: "没绑定", text: `${token} 后面找不到能改的代码符号` };
-      case "nested-code-toggle": return { chip: "嵌套", text: `${token} 套在另一个代码开关里，规范说别这样写` };
-      case "late-marker": return { chip: "围栏晚", text: "围栏写得太靠后，uVision 只看文件前面一小段" };
+    const message = parse[2] as string;
+    if (parse[1] === "bad-decode") {
+      const n = Number(/holds (\d+) character/.exec(message)?.[1]);
+      return { key: "bad-decode.parse", chip: "bad-decode", args: Number.isNaN(n) ? [s("some")] : [n, word(n, "character", "characters")] };
     }
+    const token = /^(\S+) /.exec(message)?.[1] ?? "";
+    if (/^(literal-token|unclosed-block|stray-close|mismatched-close|unbound|nested-code-toggle)$/.test(parse[1] as string)) return { key: parse[1] as string, chip: parse[1] as string, args: [token] };
+    if (parse[1] === "late-marker") return { key: "late-marker", chip: "late-marker", args: [] };
   }
-  return { chip: "问题", text: reason };
+  return undefined;
 }
 
-function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }, tail = false, echoMode: EchoMode = "auto"): string {
+/**
+ * The core's English reason in the two forms the panel has room for: a short name for the kind of
+ * problem, and one sentence worth reading. A read-only row prints both; a ringed row prints the
+ * sentence and keeps the English behind it in the tooltip.
+ */
+export function explain(reason: string, origin: "file" | "typed" = "file", locale: Locale = "zh"): { chip: string; text: string } {
+  const s = say(locale);
+  const found = classify(reason, origin, s, (n, one, many) => pluralWord(locale, n, one, many));
+  if (!found) return { chip: s("chip.unknown"), text: reason };
+  return { chip: s(`chip.${found.chip}`), text: s(`why.${found.key}`, ...found.args) };
+}
+
+function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; section?: string }, tail = false, echoMode: EchoMode = "auto", locale: Locale = "zh"): string {
+  const s = say(locale);
   // 7px of breathing room so the changed-row ring never touches the label or the control, plus
   // four characters of the row font per nesting level, which is how deep a level should read.
   const pad = item.depth ? `calc(${item.depth * 4}ch + 7px)` : "7px";
@@ -446,7 +463,7 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   const jump = link.anchor ? ` id="${link.anchor}"` : "";
   const sect = link.section ? ` data-section="${escape(link.section)}"` : "";
   // A locked row answers for itself on the block's first line, above whatever `<i>` text the annotation carries.
-  const lock = item.readOnly === undefined ? undefined : { reason: item.readOnly, note: explain(item.readOnly) };
+  const lock = item.readOnly === undefined ? undefined : { reason: item.readOnly, note: explain(item.readOnly, "file", locale) };
   const lines = lock ? [escape(lock.note.text), ...item.help.map(escape)] : item.help.map(escape);
   // A divider closes an item, so it belongs to the last block of that item, which is its description.
   const help = lines.length ? `<div class="help${tail ? " tail" : ""}" style="--pad:${pad}">${lines.join("<br>")}</div>` : "";
@@ -454,10 +471,10 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
   // parser could not make sense of at this line. The ring marks the row, the block under it says which.
   const problems = [...(item.violation ? [item.violation] : []), ...item.errors];
   const why = problems.length
-    ? `<div class="why${lines.length ? "" : " last"}${tail && !lines.length ? " tail" : ""}" style="--pad:${pad}">${problems.map((p) => `<div class="wline" title="${escape(p)}">${escape(explain(p).text)}</div>`).join("")}</div>`
+    ? `<div class="why${lines.length ? "" : " last"}${tail && !lines.length ? " tail" : ""}" style="--pad:${pad}">${problems.map((p) => `<div class="wline" title="${escape(p)}">${escape(explain(p, "file", locale).text)}</div>`).join("")}</div>`
     : "";
   const bad = problems.length ? " badrow" : "";
-  const attrs = problems.length ? ` data-problems="${escape(JSON.stringify(problems.map((p) => ({ zh: explain(p).text, en: p }))))}"` : "";
+  const attrs = problems.length ? ` data-problems="${escape(JSON.stringify(problems.map((p) => ({ text: explain(p, "file", locale).text, raw: p }))))}"` : "";
   const blocks = `${why}${help}`;
   const cont = lines.length || problems.length ? " cont" : "";
   if (item.kind === "note") return `<div class="row note${end}${bad}"${attrs} style="--pad:${pad}"><span class="label">${escape(item.label)}</span></div>${blocks}`;
@@ -481,15 +498,16 @@ function rowHtml(item: FormItem, interactive: boolean, link: { anchor?: string; 
     // hold 0xDD at all. The declared range is checked by the core, not by the browser.
     ctrl = `<input type="text" data-role="value" value="${escape(item.numberText ?? "")}" style="width:120px" ${off}>`;
   }
-  const scaleNote = item.number?.scale ? `<span class="hint" title="what you type is scaled by ${escape(item.number.scale)} before it reaches the file">stored ${escape(item.number.scale)}</span>` : "";
+  const scaleNote = item.number?.scale ? `<span class="hint" title="${escape(s("scale.tip", item.number.scale))}">${escape(s("scale.stored", item.number.scale))}</span>` : "";
   // auto keeps the second reading only where the box number is not what the file holds, which is a scaled row.
   const other = item.valueHint && (echoMode === "always" || (echoMode === "auto" && item.number?.scale !== undefined)) ? item.valueHint : undefined;
-  const echo = other ? `<span class="hint" title="the box's number read in the other base">= ${escape(other)}</span>` : "";
+  const echo = other ? `<span class="hint" title="${escape(s("echo.tip"))}">= ${escape(other)}</span>` : "";
   // The two readings describe the box, and a locked row has no box.
   const hint = lock ? "" : `${echo}${scaleNote}`;
   // What the annotation allows only has to be read while someone is typing, so it waits for the box's focus.
   // It sits left of the box, in the space the box already leaves, so the box never moves.
-  const limit = item.number?.limit && !lock ? `<span class="hint range">有效范围 ${escape(item.number.limit)}</span>` : "";
+  const allowed = item.number?.limit ? `${item.number.limit}${item.number.stepRaw ? s("range.step", item.number.stepRaw) : ""}` : undefined;
+  const limit = allowed && !lock ? `<span class="hint range">${escape(s("range.limit", allowed))}</span>` : "";
   // `ctl` marks a row that holds a widget, which is the row that needs a height all its own.
   const cls = `${item.kind === "enable" ? "row ctl enable" : "row ctl"}${end}${cont}${bad}`;
   return `<div class="${cls}"${id}${sect}${attrs} style="--pad:${pad}"><span class="label">${escape(item.label)}</span><span class="ctrl">${hint}${limit}${ctrl}</span></div>${blocks}`;
@@ -526,6 +544,17 @@ const MODAL_CSS = `
 const CLIENT = `
 (() => {
   const vscode = typeof acquireVsCodeApi === "function" ? acquireVsCodeApi() : null;
+  // The render ships the panel's whole vocabulary as JSON, so the strings here never carry a language.
+  const S = JSON.parse(document.getElementById("ui-strings").textContent);
+  const F = (k) => {
+    const args = Array.prototype.slice.call(arguments, 1);
+    return String(S[k] === undefined ? k : S[k]).replace(/\{(\d+)\}/g, (all, i) => {
+      const v = args[Number(i)];
+      return v === undefined ? all : String(v);
+    });
+  };
+  // Only English agrees a count with the word after it; Chinese counts on its own.
+  const word = (n, one, many) => (S.lang === "en" ? (n === 1 ? one : many) : "");
   const pending = new Map();
   const status = document.getElementById("status");
   const apply = document.getElementById("apply");
@@ -569,7 +598,7 @@ const CLIENT = `
   };
   const problemsOn = (row) => {
     const all = stored(row).concat(live.get(row.dataset.id) || []);
-    return all.filter((p, i) => all.findIndex((q) => q.en === p.en) === i);
+    return all.filter((p, i) => all.findIndex((q) => q.raw === p.raw) === i);
   };
   const problemRows = () => Array.from(document.querySelectorAll("[data-problems], [data-id]")).filter((row) => problemsOn(row).length);
 
@@ -596,7 +625,7 @@ const CLIENT = `
         row.classList.toggle("cont", blocks.length > 1);
         continue;
       }
-      const html = list.map((p) => '<div class="wline" title="' + esc(p.en) + '">' + esc(p.zh || p.en) + "</div>").join("");
+      const html = list.map((p) => '<div class="wline" title="' + esc(p.raw) + '">' + esc(p.text === undefined ? p.raw : p.text) + "</div>").join("");
       if (why) {
         why.innerHTML = html;
         continue;
@@ -612,7 +641,19 @@ const CLIENT = `
     }
     if (problems) {
       problems.hidden = total === 0;
-      problems.textContent = total + " 处错误";
+      problems.textContent = F("foot.errors", total);
+    }
+    // The rail marks a section the same way, so a long form says where the trouble is, not only that it is.
+    const bad = new Map();
+    for (const row of problemRows()) {
+      // A row belongs to the heading above it; a heading with a problem of its own marks itself.
+      const section = row.dataset.section || row.id;
+      if (section) bad.set(section, (bad.get(section) || 0) + problemsOn(row).length);
+    }
+    for (const link of document.querySelectorAll(".rail [data-jump]")) {
+      const n = bad.get(link.dataset.jump) || 0;
+      if (n) link.setAttribute("data-bad", String(n));
+      else link.removeAttribute("data-bad");
     }
     paint();
   }
@@ -621,8 +662,8 @@ const CLIENT = `
     const n = pending.size;
     // A value the core would turn down cannot reach the file, so the button that would send it stays shut.
     apply.disabled = n === 0 || live.size > 0;
-    apply.textContent = n === 0 ? "Apply" : "Apply " + n + " change" + (n === 1 ? "" : "s");
-    status.textContent = live.size ? live.size + " 处待写入的值会被拒绝" : n === 0 ? "" : n + " change" + (n === 1 ? "" : "s") + " not written yet";
+    apply.textContent = n === 0 ? S["foot.apply"] : F("foot.applyCount", n, word(n, "change", "changes"));
+    status.textContent = live.size ? F("status.refused", live.size) : n === 0 ? "" : F("status.pending", n, word(n, "change", "changes"));
 
     const counts = new Map();
     for (const id of pending.keys()) {
@@ -647,15 +688,15 @@ const CLIENT = `
     }, 200);
   }
 
-  // The core answers a typed value with a refusal; it lands as an icon on that row, and the count in the
-  // footer is the only place the number of them is written down.
+  // The core answers a typed value with a refusal, which lands on the row it happened to; the count in
+  // the footer is the only place the number of them is written down.
   function showRejections(rejected) {
     live.clear();
     for (const one of rejected || []) {
       const row = document.querySelector('[data-id="' + one.id + '"]');
       if (!row) continue;
       const list = live.get(row.dataset.id) || [];
-      list.push({ zh: one.note || one.reason, en: one.reason });
+      list.push({ text: one.text || one.reason, raw: one.reason });
       live.set(row.dataset.id, list);
     }
     repaintMarks();
@@ -755,19 +796,20 @@ const CLIENT = `
     answerConfirm(false);
     const rows = Array.isArray(msg.rows) ? msg.rows : [];
     confirming = { id: msg.id };
+    const n2 = pending.size || msg.count || rows.length;
     const host = document.createElement("div");
     host.className = "scrim";
     host.innerHTML =
       '<div class="card" role="dialog" aria-modal="true">' +
       // The panel counts rows, a code toggle writes one edit per line: say both rather than picking one.
-      '<div class="mhead"><div><div class="mtitle">写回 ' + (pending.size || msg.count || rows.length) + ' 项改动</div>' +
-      '<div class="msub">' + esc(msg.file || "") + (rows.length === pending.size ? "" : " · " + rows.length + " 行") + "</div></div>" +
-      '<button class="mx" data-act="no" title="取消 (Esc)">×</button></div>' +
+      '<div class="mhead"><div><div class="mtitle">' + F("modal.title", n2, word(n2, "change", "changes")) + '</div>' +
+      '<div class="msub">' + esc(msg.file || "") + (rows.length === pending.size ? "" : " · " + F("modal.lines", rows.length)) + "</div></div>" +
+      '<button class="mx" data-act="no" title="' + esc(S["modal.closeTip"]) + '">×</button></div>' +
       '<div class="mbody">' + rows.slice(0, CONFIRM_LIMIT).map(changeHtml).join("") +
-      (rows.length > CONFIRM_LIMIT ? '<div class="more">另有 ' + (rows.length - CONFIRM_LIMIT) + " 行，应用时一并写回</div>" : "") +
+      (rows.length > CONFIRM_LIMIT ? '<div class="more">' + F("modal.more", rows.length - CONFIRM_LIMIT) + "</div>" : "") +
       (msg.notes || []).map((n) => '<div class="warn">! ' + esc(n) + "</div>").join("") + "</div>" +
-      '<div class="mfoot"><span class="mhint">写回即保存文件；关闭该标签页前仍可用 Ctrl+Z 撤销。</span>' +
-      '<span class="mbtns"><button class="ghost" data-act="no">取消</button><button data-act="yes">应用</button></span></div></div>';
+      '<div class="mfoot"><span class="mhint">' + esc(S["modal.hint"]) + "</span>" +
+      '<span class="mbtns"><button class="ghost" data-act="no">' + esc(S["modal.no"]) + '</button><button data-act="yes">' + esc(S["modal.yes"]) + "</button></span></div></div>';
     document.body.appendChild(host);
     host.addEventListener("click", (e) => {
       const act = e.target.closest("[data-act]");
@@ -818,11 +860,23 @@ const RAIL_MIN_HEADINGS = 3;
 const RAIL_MIN_ITEMS = 40;
 
 /** Standalone HTML for the same markup the webview uses, so the preview is the product. */
-export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitle?: string; interactive?: boolean; echo?: EchoMode } = {}): string {
+export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitle?: string; interactive?: boolean; echo?: EchoMode; locale?: Locale } = {}): string {
   const variant = opts.variant ?? "hybrid";
   const interactive = opts.interactive ?? false;
   const echoMode = opts.echo ?? "auto";
+  const locale = opts.locale ?? "zh";
+  const s = say(locale);
   const { links, rail } = sectionMap(model.items);
+  // Which section a problem sits in, so the rail can say the same thing the row says.
+  const faultsFor = new Map<string, number>();
+  model.items.forEach((item, index) => {
+    const n = (item.violation ? 1 : 0) + item.errors.length;
+    if (!n) return;
+    const link = links[index] as { anchor?: string; section?: string };
+    const section = link.section ?? link.anchor;
+    if (section) faultsFor.set(section, (faultsFor.get(section) ?? 0) + n);
+  });
+
   const railOn = rail.length >= RAIL_MIN_HEADINGS && model.items.length >= RAIL_MIN_ITEMS;
   // Each <h> opens a card and the next heading closes it, so a section reads as one block however
   // long it is. Rows that come before any heading stay unframed. The row closing a group gets
@@ -837,28 +891,28 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
   const rows = groups
     .map((g) => {
       const html = g.at
-        .map((index, position) => rowHtml(model.items[index] as FormItem, interactive, links[index] as { anchor?: string; section?: string }, position === g.at.length - 1, echoMode))
+        .map((index, position) => rowHtml(model.items[index] as FormItem, interactive, links[index] as { anchor?: string; section?: string }, position === g.at.length - 1, echoMode, locale))
         .join("\n");
       return g.card ? `<div class="sect">${html}</div>` : html;
     })
     .join("\n");
   const railHtml = railOn
-    ? `<nav class="rail" id="rail">${rail.map((e) => `<a class="lvl${e.depth}" data-jump="${escape(e.anchor)}" href="#${escape(e.anchor)}" title="${escape(e.label)}"><span class="pend" data-pend-for="${escape(e.anchor)}"></span><span class="txt">${escape(e.label)}</span></a>`).join("")}</nav>`
+    ? `<nav class="rail" id="rail">${rail.map((e) => `<a class="lvl${e.depth}" data-jump="${escape(e.anchor)}" href="#${escape(e.anchor)}" title="${escape(e.label)}"${faultsFor.has(e.anchor) ? ` data-bad="${faultsFor.get(e.anchor)}"` : ""}><span class="pend" data-pend-for="${escape(e.anchor)}"></span><span class="txt">${escape(e.label)}</span></a>`).join("")}</nav>`
     : "";
   const locked = model.items.filter((i) => i.readOnly && i.kind !== "note" && i.kind !== "heading").length;
   const faults = model.items.reduce((n, i) => n + (i.violation ? 1 : 0) + i.errors.length, 0);
   // The count is the jump: one button in the footer's left slot, no separate "jump to" link.
-  const foot = `<div class="foot"><button class="prob" id="problems"${faults ? "" : " hidden"} title="跳到第一处">${faults} 处错误</button><span class="status" id="status"></span><button class="ghost" id="revert">Revert</button><button id="apply" ${interactive ? "disabled" : ""}>Apply</button></div>`;
+  const foot = `<div class="foot"><button class="prob" id="problems"${faults ? "" : " hidden"} title="${escape(s("foot.errorsTip"))}">${escape(s("foot.errors", faults, pluralWord(locale, faults, "error", "errors")))}</button><span class="status" id="status"></span><button class="ghost" id="revert">${escape(s("foot.revert"))}</button><button id="apply" ${interactive ? "disabled" : ""}>${escape(s("foot.apply"))}</button></div>`;
   return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
+<html lang="${escape(s("lang"))}"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
 <style>${SKINS[variant]}${MODAL_CSS}</style></head>
 <body><div class="wrap">
-<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${model.items.length} items · ${locked} 项只读</div></div>${interactive ? `<button class="ghost" id="refresh" title="重新读取这个文件；面板里还没写回的输入会被丢弃">Refresh</button>` : ""}</div>
+<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${escape(s("head.items", model.items.length, locked))}</div></div>${interactive ? `<button class="ghost" id="refresh" title="${escape(s("head.refreshTip"))}">${escape(s("head.refresh"))}</button>` : ""}</div>
 <div class="body${railOn ? " layout" : ""}">${railHtml}<div class="main">
 ${rows}
 </div></div>
 ${foot}
-</div>${interactive ? `<script>${CLIENT}</script>` : ""}</body></html>`;
+</div>${interactive ? `<script id="ui-strings" type="application/json">${JSON.stringify(UI[locale])}</script><script>${CLIENT}</script>` : ""}</body></html>`;
 }
 
 export interface FormChange {
@@ -899,6 +953,12 @@ export function planChanges(parsed: ParsedSource, changes: FormChange[]): Change
   const edits: FileEdit[] = [];
   const rejected: { id: string; reason: string }[] = [];
   const notes: string[] = [];
+  // Nothing is writable while the text is a bad decode: the row's columns are offsets into a string whose
+  // bytes were replaced, so a correct-looking edit would land on the wrong bytes.
+  if (parsed.encoding === "bad-decode") {
+    for (const change of changes) rejected.push({ id: change.id, reason: "the file was decoded with the wrong encoding, so its byte positions cannot be trusted" });
+    return { edits, rejected, notes };
+  }
   /** Controls sharing one value (the bit fields of a define) have to be written as one edit. */
   const groups = new Map<string, { ids: string[]; intents: WriteIntent[] }>();
 

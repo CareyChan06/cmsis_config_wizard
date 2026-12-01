@@ -28,7 +28,7 @@ class WorkspaceEdit {
 }
 
 /** Run the built extension against a stand-in for the VS Code host. */
-function withHost({ confirmAccepted = true, confirmCalls = [], rejectCalls = [], saveResult = true, source = SOURCE } = {}) {
+function withHost({ confirmAccepted = true, confirmCalls = [], rejectCalls = [], saveResult = true, source = SOURCE, language = "zh-cn" } = {}) {
   let current = source;
   const calls = { applied: [], status: [], info: [], error: [], saved: 0, html: "", messageHandler: null, panels: [], revealed: 0 };
   const document = {
@@ -42,6 +42,7 @@ function withHost({ confirmAccepted = true, confirmCalls = [], rejectCalls = [],
   };
 
   const vscode = {
+    env: { language },
     ViewColumn: { Active: -1 },
     Range,
     WorkspaceEdit,
@@ -195,8 +196,19 @@ test("a value outside the declared range never reaches the file", async () => {
   assert.equal(rejectCalls.length, 1, "the refusal goes back to the row it happened to");
   assert.equal(rejectCalls[0]?.rejected[0]?.id, idOf(calls.html, "STACK"));
   assert.match(String(rejectCalls[0]?.rejected[0]?.reason), /outside the range 0\.\.1024/);
-  assert.equal(rejectCalls[0]?.rejected[0]?.note, "9999 不在注解允许的 0…1024 里", "and the row says it in Chinese, blaming the typed value not the file");
+  assert.equal(rejectCalls[0]?.rejected[0]?.text, "9999 不在注解允许的 0…1024 里", "and the row says it in Chinese, blaming the typed value not the file");
   assert.equal(calls.error.length, 0, "no toast quoting an internal id");
+});
+
+test("an English editor gets an English panel, buttons and refusals alike", async () => {
+  const rejectCalls = [];
+  const { calls } = withHost({ language: "en", rejectCalls });
+  await calls.command();
+  assert.match(calls.html, /<html lang="en">/);
+  assert.match(calls.html, /<button class="ghost" id="revert">Revert<\/button><button id="apply"/, "the footer stops being bilingual");
+  assert.match(calls.html, /items · \d+ read-only</);
+  await calls.messageHandler({ command: "validate", changes: [{ id: idOf(calls.html, "STACK"), value: 9999 }] });
+  assert.equal(rejectCalls[0]?.rejected[0]?.text, "9999 is outside the 0…1024 the annotation allows", "and a refusal is worded the same way");
 });
 
 test("cancelling the confirmation leaves the file alone", async () => {
@@ -243,12 +255,12 @@ test("the header refresh button re-reads the file into the same panel without wr
   await calls.command();
   assert.match(calls.html, /id="refresh"/, "the header carries a refresh control");
   assert.match(calls.html, /postMessage\(\{ command: "refresh" \}\)/, "the form asks the extension to re-read");
-  assert.match(calls.html, /· 2 items ·/);
+  assert.match(calls.html, /· 2 项 ·/);
 
   setSource(SOURCE.replace(END, "// <q>Extra\n#define EXTRA 0\n" + END));
   await calls.messageHandler({ command: "refresh" });
 
-  assert.match(calls.html, /· 3 items ·/, "the re-rendered form sees the new row");
+  assert.match(calls.html, /· 3 项 ·/, "the re-rendered form sees the new row");
   assert.equal(calls.panels.length, 1, "the panel is re-rendered, not replaced");
   assert.equal(calls.applied.length, 0, "refreshing never writes to the file");
   assert.equal(calls.saved, 0);

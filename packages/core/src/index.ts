@@ -5,6 +5,8 @@ export { scanSymbols } from "./binding.ts";
 export { formatInteger, parseLiteral, parseNumber } from "./values.ts";
 export type { IntegerSyntax, Literal } from "./values.ts";
 export { buildForm, explain, nodeIndex, planChanges, renderFormHtml } from "./form.ts";
+export { noteText, pickLocale, say, UI } from "./i18n.ts";
+export type { Locale, Strings } from "./i18n.ts";
 export type { ChangePlan, EchoMode, FormChange, FormItem, FormModel, FormNumber, FormOption, Skin } from "./form.ts";
 export {
   enums,

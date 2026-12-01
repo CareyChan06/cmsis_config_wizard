@@ -117,7 +117,8 @@ export interface ParsedSource {
   lines: string[];
   eols: string[];
   bom: boolean;
-  encoding: "utf-8" | "utf-8-bom" | "non-utf8";
+  /** What the caller's decoder handed over. `lossy` means U+FFFD is in the text, so the bytes behind it are gone. */
+  encoding: "utf-8" | "utf-8-bom" | "bad-decode";
   region: Region | undefined;
   nodes: Node[];
   annotations: Annotation[];

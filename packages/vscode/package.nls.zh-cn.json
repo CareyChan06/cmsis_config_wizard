@@ -1,0 +1,10 @@
+{
+  "displayName": "CMSIS Configuration Wizard",
+  "description": "在 VS Code 里读改 Keil/CMSIS Configuration Wizard 注释，不用手改源码。",
+  "command.open": "Configuration Wizard: 打开当前文件的向导",
+  "configuration.title": "Configuration Wizard",
+  "config.valueEcho": "数值框里写的就是文件里那一段（`0x01000000`、`0xDD`）。这一项决定框左边要不要再写一遍同一个数的另一进制读法。",
+  "config.valueEcho.auto": "只在带缩放的行旁边补一句另一进制的读法（那里框里的数不是文件里的数）",
+  "config.valueEcho.always": "每个非十进制的数值框旁边都给另一进制的读法",
+  "config.valueEcho.never": "一律不给；带缩放行的换算说明仍然保留"
+}

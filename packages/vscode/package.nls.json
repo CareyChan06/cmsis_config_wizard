@@ -1,0 +1,10 @@
+{
+  "displayName": "CMSIS Configuration Wizard",
+  "description": "Read and edit Keil/CMSIS Configuration Wizard annotations without touching the source by hand.",
+  "command.open": "Configuration Wizard: Open the wizard for this file",
+  "configuration.title": "Configuration Wizard",
+  "config.valueEcho": "A number box holds exactly the span the file writes (`0x01000000`, `0xDD`). This says whether the same number, read in the other base, is written beside the box.",
+  "config.valueEcho.auto": "Add the other reading only on scaled rows, where the box's number is not the file's number",
+  "config.valueEcho.always": "Give the other reading beside every non-decimal number box",
+  "config.valueEcho.never": "Never add it; the scale note on a scaled row stays"
+}
