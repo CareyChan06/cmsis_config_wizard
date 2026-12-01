@@ -2,7 +2,7 @@
   "name": "cmsis-config-wizard",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "publisher": "carey",
   "private": true,
   "license": "UNLICENSED",

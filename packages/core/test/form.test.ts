@@ -253,6 +253,23 @@ test("the script the panel ships is JavaScript the webview can actually run", ()
   assert.ok(!/\(d\+\)/.test(scripts[0]), "and no regex in it lost its backslash on the way out");
 });
 
+test("the header ranks what the file is, where it is, and how big the form is", () => {
+  const parsed = parseSource([MARKER, "// <o>A <0-9>", "#define A 1", "// <s>Name", '#define N "x"', END].join("\n"));
+  const model = buildForm(parsed, "RTE_Device.h");
+  const long = "C:/Users/me/AppData/Local/Arm/Packs/Keil/STM32F1xx_DFP/2.3.0/Boards/Keil/MCBSTM32C/emWin/Example/RTE/Device/STM32F107VC/RTE_Device.h";
+  const html = renderFormHtml(model, { subtitle: long });
+
+  assert.match(
+    html,
+    /<div class="head"><div class="hmain"><h1>RTE_Device\.h<\/h1><div class="sub" title="C:\/Users\/me[^"]+">C:\/Users\/me[^"]+STM32F107VC<\/div><\/div><div class="hcount">\d+ 项 · \d+ 项只读<\/div>/,
+    "name, then the directory it lives in, then the counts — each in its own element",
+  );
+  assert.ok(!/class="sub"[^>]*>[^<]*RTE_Device\.h/.test(html), "the file name is not repeated inside its own path");
+  assert.match(renderFormHtml(model, { subtitle: "C:\\a\\b\\RTE_Device.h" }), /<div class="sub" title="C:\\a\\b\\RTE_Device\.h">C:\\a\\b<\/div>/, "a Windows path cuts at the last separator too");
+  assert.match(html, /\.head \.sub \{[^}]*text-overflow: ellipsis/, "and a 140-character path truncates rather than pushing the counts out of sight");
+  assert.ok(renderFormHtml(model).includes('<h1>RTE_Device.h</h1>'), "a front end that passes no subtitle still gets the title and the counts");
+});
+
 test("an <h> labels a block without indenting it, each <e> adds one level", () => {
   const parsed = parseSource([MARKER, "// <h>Group", "// <e>Outer", "//   <e>Inner", "//     <o>A <0-9>", "#define A 1", "//   </e>", "// </e>", "// </h>", END].join("\n"));
   assert.deepEqual(buildForm(parsed).items.map((i) => i.depth), [0, 0, 1, 2]);

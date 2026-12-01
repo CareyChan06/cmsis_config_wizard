@@ -255,12 +255,12 @@ test("the header refresh button re-reads the file into the same panel without wr
   await calls.command();
   assert.match(calls.html, /id="refresh"/, "the header carries a refresh control");
   assert.match(calls.html, /postMessage\(\{ command: "refresh" \}\)/, "the form asks the extension to re-read");
-  assert.match(calls.html, /· 2 项 ·/);
+  assert.match(calls.html, /<div class="head"><div class="hmain"><h1>wired\.h<\/h1><div class="sub" title="\/tmp\/wired\.h">\/tmp<\/div><\/div><div class="hcount">2 项 · 0 项只读<\/div>/, "the header says what, where, and how many, in that order, without repeating the name");
 
   setSource(SOURCE.replace(END, "// <q>Extra\n#define EXTRA 0\n" + END));
   await calls.messageHandler({ command: "refresh" });
 
-  assert.match(calls.html, /· 3 项 ·/, "the re-rendered form sees the new row");
+  assert.match(calls.html, /<div class="hcount">3 项 · 0 项只读<\/div>/, "the re-rendered form sees the new row");
   assert.equal(calls.panels.length, 1, "the panel is re-rendered, not replaced");
   assert.equal(calls.applied.length, 0, "refreshing never writes to the file");
   assert.equal(calls.saved, 0);

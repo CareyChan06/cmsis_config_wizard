@@ -217,6 +217,9 @@ const SKINS: Record<Skin, string> = {
     body { font: 13px/1.45 "Segoe UI", sans-serif; background: #f0f0f0; color: #101010; margin: 0; }
     .wrap { max-width: 780px; margin: 0 auto; background: #fff; border: 1px solid #c8c8c8; }
     .head { padding: 12px 16px; border-bottom: 1px solid #dcdcdc; }
+    .head h1 { font-size: 18px; font-weight: 600; margin: 0; }
+    .head .sub { color: #6b6b6b; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .head .hcount { color: #6b6b6b; font-size: 12px; margin-top: 4px; }
     .body { padding: 8px 14px 16px; }
     .row { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
     .row, .help { padding-left: var(--pad, 7px); }
@@ -260,7 +263,8 @@ const SKINS: Record<Skin, string> = {
     .wrap { max-width: 820px; margin: 0 auto; padding: 0 20px 28px; }
     .head { position: sticky; top: 0; background: var(--vscode-editor-background, #1e1e1e); padding: 14px 0 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .head h1 { font-size: 18px; font-weight: 600; margin: 0; }
-    .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
+    .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .head .hcount { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; margin-top: 4px; }
     .row { padding: 7px 0 9px var(--pad, 7px); position: relative; }
     /* Indent a description by margin, not padding, so the line it carries starts at its text. */
     .help { margin-left: var(--pad, 7px); }
@@ -312,7 +316,8 @@ const SKINS: Record<Skin, string> = {
     .head { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; gap: 12px; background: var(--vscode-editor-background, #1e1e1e); padding: 12px 0 8px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .head .hmain { flex: 1 1 auto; min-width: 0; }
     .head h1 { font-size: 17px; font-weight: 600; margin: 0 0 2px; }
-    .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
+    .head .sub { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .head .hcount { flex: 0 0 auto; font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); padding: 3px 0; }
     .head #refresh { flex: 0 0 auto; padding: 3px 10px; font-size: 12px; }
     .body { padding-top: 4px; }
     .layout { display: flex; gap: 20px; align-items: flex-start; }
@@ -917,11 +922,19 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
   const faults = model.items.reduce((n, i) => n + (i.violation ? 1 : 0) + i.errors.length, 0);
   // The count is the jump: one button in the footer's left slot, no separate "jump to" link.
   const foot = `<div class="foot"><button class="prob" id="problems"${faults ? "" : " hidden"} title="${escape(s("foot.errorsTip"))}">${escape(s("foot.errors", faults, pluralWord(locale, faults, "error", "errors")))}</button><span class="status" id="status"></span><button class="ghost" id="revert">${escape(s("foot.revert"))}</button><button id="apply" ${interactive ? "disabled" : ""}>${escape(s("foot.apply"))}</button></div>`;
+  // Three levels, not one run-on line: what the file is, where it is, and how big the form is.
+  // The second level is the directory only — the name is already the title, and a 140-character path
+  // pushed the counts off the end of the sentence. The whole path stays in the tooltip.
+  const where = opts.subtitle ?? "";
+  const cut = Math.max(where.lastIndexOf("/"), where.lastIndexOf("\\"));
+  const head = `<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1>${
+    where ? `<div class="sub" title="${escape(where)}">${escape(cut > 0 ? where.slice(0, cut) : where)}</div>` : ""
+  }</div><div class="hcount">${escape(s("head.items", model.items.length, locked))}</div>${interactive ? `<button class="ghost" id="refresh" title="${escape(s("head.refreshTip"))}">${escape(s("head.refresh"))}</button>` : ""}</div>`;
   return `<!DOCTYPE html>
 <html lang="${escape(s("lang"))}"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
 <style>${SKINS[variant]}${MODAL_CSS}</style></head>
 <body><div class="wrap">
-<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1><div class="sub">${escape(opts.subtitle ?? "")} · ${escape(s("head.items", model.items.length, locked))}</div></div>${interactive ? `<button class="ghost" id="refresh" title="${escape(s("head.refreshTip"))}">${escape(s("head.refresh"))}</button>` : ""}</div>
+${head}
 <div class="body${railOn ? " layout" : ""}">${railHtml}<div class="main">
 ${rows}
 </div></div>
