@@ -3,10 +3,10 @@
   "displayName": "%displayName%",
   "description": "%description%",
   "version": "0.1.12",
-  "publisher": "carey",
+  "publisher": "CareyChan06",
   "icon": "images/icon.png",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"
   },

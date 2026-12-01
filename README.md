@@ -8,7 +8,7 @@ uVision 在上下文菜单里给的那张配置表单，VS Code 一直没有对�
 
 ## 装
 
-上架后在扩展市场搜 `CMSIS Configuration Wizard`（发布者 `carey`）；或者装本地产物：
+上架后在扩展市场搜 `CMSIS Configuration Wizard`（发布者 `CareyChan06`）；或者装本地产物：
 
 ```
 code --install-extension cmsis-config-wizard-0.1.12.vsix

@@ -7,8 +7,9 @@
 - 新增：`packages/vscode/images/`（用户给的 `guide.png` / `guide.svg` 从仓库根的 `icons/` 搬了进来），manifest 加 `"icon": "images/icon.png"`。之前根本没有 `icon` 字段，Marketplace、扩展视图、本地扩展列表用的都是默认占位图。
 - `images/icon.png` 是 256×256，由 `guide.svg` 同一个矢量重新导出（headless Edge 透明底截图），不是把 128 的位图放大。规范只要求 ≥128×128，所以原来的 `guide.png` 本身也够用；出到 256 是为了详情页按 128 CSS px 显示时不是放大出来的。无依赖地读了一遍 PNG 确认：35619 个全透明像素（背景真的透明）、只有一种颜色 `rgb(11,132,255)`、可见范围 208×209（四周留 23–26px）。
 - 顺带修：`packages/core/test/form.test.ts` 里「面板带的脚本能被 webview 真跑起来」那条测试有 4 处 TS 报错 —— `noUncheckedIndexedAccess` 下 `scripts[0]` 是 `string | undefined`。`npm run check` 之前就是红的，只是测试照跑（esbuild 不管类型），所以没人发现。
-- 待定：编辑器标题栏那个按钮（现在也是 16×16 的 codicon 铅笔）和面板头部要不要用它。规范对图片图标写的是「16×16、1px 内边距、单色」，还给了 `{"light": …, "dark": …}` 两套的写法，也就是图片不会被 VS Code 重新着色 —— 要用就得自己出深浅两套。真实尺寸、真实主题底色的对照图在 `tools/.tmp/preview/icon-menu.png`。
-- 验证：`npm run check` 干净，核心 120 + 扩展 12 测试绿；打包 12 个文件 114.06 KB，里面能看到 `images/icon.png`；沙箱 VS Code 注册的是 0.1.12（只动 `tools/.tmp/vsix-sandbox`）。
+- 落位定了：这个标记只当产品徽标。编辑器标题栏那个按钮仍是 16×16 的 codicon 铅笔，面板头部也不加图标。留个记录以防以后要改主意：规范对图片图标写的是「16×16、1px 内边距、单色」，还给了 `{"light": …, "dark": …}` 两套的写法，也就是图片不会被 VS Code 重新着色 —— 要用就得自己出深浅两套。真实尺寸、真实主题底色的对照图在 `tools/.tmp/preview/icon-menu.png`。
+- 上架准备：`publisher` 由 `carey` 改成 `CareyChan06`（市场后台的发布者 ID 必须和它一致，否则 vsix 会被拒），`license` 由 `UNLICENSED` 改成 `MIT` 并补 `LICENSE`（仓库根一份、`packages/vscode/` 一份，字节相同 —— vsix 里得带一份，否则 vsce 一直警告），再加 `repository` / `bugs` / `homepage` / `keywords`，`--allow-missing-repository` 因此去掉。重新打包后 vsix manifest 里能看到 `Publisher="CareyChan06"`、`<Icon>extension/images/icon.png</Icon>`、Tags、Categories、`Pricing=Free`、Source / Support / Learn 三个链接，警告清零。
+- 验证：`npm run check` 干净，核心 120 + 扩展 12 测试绿；最终包 13 个文件 116 KB 上下，里面能看到 `images/icon.png` 和 `LICENSE`；沙箱 VS Code 注册的是 0.1.12（只动 `tools/.tmp/vsix-sandbox`）。
 
 
 ## 0.1.11
