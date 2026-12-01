@@ -413,3 +413,28 @@ test("one language per panel, with every string coming from the same table", () 
     }
   }
 });
+
+test("the confirmation is read at the size the panel is read at", () => {
+  const parsed = parseSource([MARKER, "// <o>Level <1-8>", "#define LEVEL 42", END].join("\n"));
+  const html = renderFormHtml(buildForm(parsed), { interactive: true });
+
+  // The dialog is the one place where the numbers have to be right the first time, so nothing in it is set
+  // smaller than the 13px the rows are, and its title sits on the same step as the header's.
+  for (const rule of [
+    ".mtitle { font-size: 17px;",
+    ".msub { font-size: 13px;",
+    ".chgmeta { display: flex; align-items: baseline; gap: 8px; font-size: 13px;",
+    ".code { font-family: var(--vscode-editor-font-family, monospace); font-size: 13px;",
+    ".mhint { flex: 1 1 auto; font-size: 12px;",
+    ".warn { font-size: 12px;",
+    ".more { font-size: 12px;",
+  ]) {
+    assert.ok(html.includes(rule), `${rule} is in the dialog`);
+  }
+  // A code line with a long trailing comment runs past the card, and a sideways scrollbar would drag the
+  // change above it out of view too, so the line wraps.
+  assert.ok(html.includes("white-space: pre-wrap; overflow-wrap: anywhere;"), "a long code line wraps instead of scrolling");
+  for (const old of [".chgmeta { display: flex; align-items: baseline; gap: 8px; font-size: 11px;", ".mtitle { font-size: 15px;"]) {
+    assert.ok(!html.includes(old), `${old} is gone from the dialog`);
+  }
+});

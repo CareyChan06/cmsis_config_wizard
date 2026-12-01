@@ -530,28 +530,30 @@ const MODAL_CSS = `
     .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
     .card { display: flex; flex-direction: column; width: min(680px, 100%); max-height: 100%; border-radius: var(--r, 5px); background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-widget-border, #3c3c3c); box-shadow: 0 10px 28px rgba(0,0,0,.55); }
     .mhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px 10px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
-    .mtitle { font-size: 15px; font-weight: 500; color: var(--vscode-foreground, #d4d4d4); }
-    .msub { font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); margin-top: 3px; }
+    .mtitle { font-size: 17px; font-weight: 500; color: var(--vscode-foreground, #d4d4d4); }
+    .msub { font-size: 13px; color: var(--vscode-descriptionForeground, #9d9d9d); margin-top: 3px; }
     .mx { background: none; border: 0; padding: 2px 6px; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 16px; line-height: 1.2; }
     .mx:hover { color: var(--vscode-foreground, #d4d4d4); background: none; }
     .mbody { flex: 1 1 auto; overflow: auto; padding: 4px 14px 8px; }
     .mfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
-    .mhint { flex: 1 1 auto; font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .mhint { flex: 1 1 auto; font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); }
     .mbtns { flex: 0 0 auto; display: flex; gap: 8px; }
     .chg { padding: 6px 0 5px; border-bottom: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .chg:last-child { border-bottom: 0; }
-    .chgmeta { display: flex; align-items: baseline; gap: 8px; font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); }
+    .chgmeta { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--vscode-descriptionForeground, #9d9d9d); }
     .chgmeta .ln { font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
     .chgmeta .what { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .chgmeta .vals { flex: 0 0 auto; font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums; }
     .vals .was { text-decoration: line-through; color: var(--vscode-editorWhitespaceForeground, rgba(128,128,128,.6)); }
     .vals .arr { margin: 0 4px; }
     .vals .now { color: var(--vscode-charts-green, #89d185); }
-    .code { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; line-height: 1.6; white-space: pre; color: var(--vscode-editor-foreground, #d4d4d4); margin-top: 2px; }
+    /* Ten of 2980 corpus code lines carry a trailing comment long enough to run past the card at 13px,
+       and a horizontal scrollbar would slide the row above it out of view too, so the line wraps instead. */
+    .code { font-family: var(--vscode-editor-font-family, monospace); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--vscode-editor-foreground, #d4d4d4); margin-top: 2px; }
     .code .add { background: var(--vscode-diffEditor-insertedTextBackground, rgba(155,185,85,.2)); }
     .code .del { background: var(--vscode-diffEditor-removedTextBackground, rgba(255,0,0,.24)); text-decoration: line-through; color: var(--vscode-editorWhitespaceForeground, rgba(128,128,128,.75)); }
-    .warn { font-size: 11px; line-height: 1.6; color: var(--vscode-editorWarning-foreground, #cca700); }
-    .more { font-size: 11px; color: var(--vscode-descriptionForeground, #9d9d9d); padding: 6px 0; }
+    .warn { font-size: 12px; line-height: 1.6; color: var(--vscode-editorWarning-foreground, #cca700); }
+    .more { font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); padding: 6px 0; }
   `;
 
 const CLIENT = `
@@ -816,6 +818,10 @@ const CLIENT = `
     const rows = Array.isArray(msg.rows) ? msg.rows : [];
     confirming = { id: msg.id };
     const n2 = pending.size || msg.count || rows.length;
+    const shown = rows.slice(0, CONFIRM_LIMIT);
+    // Each change line already says its own rounding caveat underneath, so the bottom list only carries the
+    // notes whose change is not on screen: past the limit, or a write that turned out to change nothing.
+    const extraNotes = (msg.notes || []).filter((n) => !shown.some((r) => r.note && n.endsWith(r.note)));
     const host = document.createElement("div");
     host.className = "scrim";
     host.innerHTML =
@@ -824,9 +830,9 @@ const CLIENT = `
       '<div class="mhead"><div><div class="mtitle">' + F("modal.title", n2, word(n2, "change", "changes")) + '</div>' +
       '<div class="msub">' + esc(msg.file || "") + (rows.length === pending.size ? "" : " · " + F("modal.lines", rows.length)) + "</div></div>" +
       '<button class="mx" data-act="no" title="' + esc(S["modal.closeTip"]) + '">×</button></div>' +
-      '<div class="mbody">' + rows.slice(0, CONFIRM_LIMIT).map(changeHtml).join("") +
+      '<div class="mbody">' + shown.map(changeHtml).join("") +
       (rows.length > CONFIRM_LIMIT ? '<div class="more">' + F("modal.more", rows.length - CONFIRM_LIMIT) + "</div>" : "") +
-      (msg.notes || []).map((n) => '<div class="warn">! ' + esc(n) + "</div>").join("") + "</div>" +
+      extraNotes.map((n) => '<div class="warn">! ' + esc(n) + "</div>").join("") + "</div>" +
       '<div class="mfoot"><span class="mhint">' + esc(S["modal.hint"]) + "</span>" +
       '<span class="mbtns"><button class="ghost" data-act="no">' + esc(S["modal.no"]) + '</button><button data-act="yes">' + esc(S["modal.yes"]) + '</button></span></div></div>';
     document.body.appendChild(host);
