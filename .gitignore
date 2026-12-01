@@ -2,3 +2,7 @@ node_modules/
 dist/
 tools/.tmp/
 *.vsix
+
+# 本地测试文件不入库；user_public.h 是唯一被 npm test 读到的样例，留着
+tests/*
+!tests/user_public.h
