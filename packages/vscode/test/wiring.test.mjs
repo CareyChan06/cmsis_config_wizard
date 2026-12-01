@@ -90,6 +90,7 @@ function withHost({ confirmAccepted = true, confirmCalls = [], rejectCalls = [],
             return { dispose() {} };
           },
           dispose() {
+            calls.disposed = (calls.disposed ?? 0) + 1;
             panel.disposed?.();
           },
         };
@@ -273,4 +274,15 @@ test("a save that the editor refuses is reported instead of claimed as written",
   assert.equal(calls.applied.length, 1, "the buffer edit still happens");
   assert.match(calls.status[0] ?? "", /未保存/);
   assert.doesNotMatch(calls.status[0] ?? "", /已写回/);
+});
+
+test("acknowledging an undecodable file closes the wizard instead of leaving it up", async () => {
+  const { calls } = withHost({ source: `${SOURCE}\n\uFFFD` });
+  await calls.command();
+  assert.match(calls.html, /<div class="scrim" id="file-notice">/, "the notice comes up with the page");
+  assert.match(calls.html, /<button data-act="close">知道了<\/button>/);
+
+  calls.messageHandler({ command: "close" });
+  assert.equal(calls.disposed, 1, "and the host closes the panel when it is acknowledged");
+  assert.equal(calls.applied.length, 0, "nothing was written on the way out");
 });

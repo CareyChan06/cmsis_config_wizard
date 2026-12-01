@@ -62,6 +62,8 @@ export interface FormModel {
   title: string;
   items: FormItem[];
   diagnostics: Diagnostic[];
+  /** Reasons that belong to the whole file, not to a row: only an encoding that could not be read. */
+  fileProblems: string[];
 }
 
 
@@ -197,11 +199,18 @@ export function buildForm(parsed: ParsedSource, title = ""): FormModel {
   visit(parsed.nodes, 0, false, []);
   // A parser complaint has a line but no control of its own, so it hangs on the first row at or after
   // that line, which is the row a person is looking at when they wonder where the annotation went.
+  // An encoding that could not be read is the exception: nothing under it is trustworthy, so naming a row
+  // would blame one section for the whole file. It goes to the front of the panel instead.
+  const fileProblems: string[] = [];
   for (const one of parsed.diagnostics) {
+    if (one.code === "bad-decode") {
+      fileProblems.push(`parse:${one.code}:${one.message}`);
+      continue;
+    }
     const host = items.find((i) => Number.parseInt(i.id, 10) >= one.line) ?? items[items.length - 1];
     host?.errors.push(`parse:${one.code}:${one.message}`);
   }
-  return { title, items, diagnostics: parsed.diagnostics };
+  return { title, items, diagnostics: parsed.diagnostics, fileProblems };
 }
 
 const escape = (text: string): string =>
@@ -554,6 +563,10 @@ const MODAL_CSS = `
     .code .del { background: var(--vscode-diffEditor-removedTextBackground, rgba(255,0,0,.24)); text-decoration: line-through; color: var(--vscode-editorWhitespaceForeground, rgba(128,128,128,.75)); }
     .warn { font-size: 12px; line-height: 1.6; color: var(--vscode-editorWarning-foreground, #cca700); }
     .more { font-size: 12px; color: var(--vscode-descriptionForeground, #9d9d9d); padding: 6px 0; }
+    /* A file-level problem needs less width than a diff list. */
+    .card.narrow { width: min(520px, 100%); }
+    .filewarn { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100); border-radius: var(--r, 5px); }
+    .filewarn .warn { color: var(--vscode-errorForeground, #f48771); }
   `;
 
 const CLIENT = `
@@ -815,6 +828,8 @@ const CLIENT = `
   }
   function showConfirm(msg) {
     answerConfirm(false);
+    // A file-level notice is not a second dialog waiting for an answer.
+    document.querySelectorAll(".scrim").forEach((d) => d.remove());
     const rows = Array.isArray(msg.rows) ? msg.rows : [];
     confirming = { id: msg.id };
     const n2 = pending.size || msg.count || rows.length;
@@ -850,6 +865,29 @@ const CLIENT = `
     if (msg && msg.command === "confirm") showConfirm(msg);
     if (msg && msg.command === "rejections") showRejections(msg.rejected);
   });
+
+  // A file the decoder could not read has no editable meaning here: say it once, then get out of the way.
+  const notice = document.getElementById("file-notice");
+  if (notice) {
+    let up = true;
+    const closePanel = () => {
+      if (!up) return;
+      up = false;
+      notice.remove();
+      if (vscode) vscode.postMessage({ command: "close" });
+    };
+    notice.addEventListener("click", (e) => {
+      if (e.target.closest("[data-act]")) closePanel();
+    });
+    addEventListener("keydown", (e) => {
+      if (e.key === "Escape" || e.key === "Enter") {
+        e.preventDefault();
+        closePanel();
+      }
+    }, true);
+    const ok = notice.querySelector("[data-act]");
+    if (ok) ok.focus();
+  }
 
   paint();
 })();
@@ -973,6 +1011,15 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
   const head = `<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1>${
     where ? `<div class="sub" title="${escape(where)}">${escape(middleOut(dir))}</div>` : ""
   }</div><div class="hcount">${escape(s("head.items", controls, locked))}</div>${interactive ? `<button class="ghost" id="refresh" title="${escape(s("head.refreshTip"))}">${escape(s("head.refresh"))}</button>` : ""}</div>`;
+  // A file the decoder could not read has nothing safe to write, and no row is at fault, so it is said
+  // once for the whole file: in the panel a dialog that closes the wizard when acknowledged, in a plain
+  // export a banner, because there is nobody there to acknowledge it.
+  const fileSaid = model.fileProblems.map((one) => `<div class="warn">! ${escape(explain(one, "file", locale).text)}</div>`).join("");
+  const fileNotice = !model.fileProblems.length
+    ? ""
+    : interactive
+      ? `<div class="scrim" id="file-notice"><div class="card narrow" role="alertdialog" aria-modal="true"><div class="mhead"><div><div class="mtitle">${escape(s("notice.title"))}</div><div class="msub">${escape(model.title)}</div></div></div><div class="mbody">${fileSaid}</div><div class="mfoot"><span class="mhint">${escape(s("notice.closes"))}</span><span class="mbtns"><button data-act="close">${escape(s("notice.ok"))}</button></span></div></div></div>`
+      : `<div class="filewarn"><div class="mtitle">${escape(s("notice.title"))}</div>${fileSaid}</div>`;
   return `<!DOCTYPE html>
 <html lang="${escape(s("lang"))}"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
 <style>${SKINS[variant]}${MODAL_CSS}</style></head>
@@ -982,6 +1029,7 @@ ${head}
 ${rows}
 </div></div>
 ${foot}
+${fileNotice}
 </div>${interactive ? `<script id="ui-strings" type="application/json">${JSON.stringify(UI[locale])}</script><script>${CLIENT}</script>` : ""}</body></html>`;
 }
 

@@ -157,6 +157,11 @@ class WizardPanel {
       this.render();
       return;
     }
+    if (message.command === "close") {
+      // The panel said it out loud and asked to be dismissed: this file has nothing the wizard can edit.
+      this.dispose();
+      return;
+    }
     if (message.command === "validate") {
       // Ask the core what it would refuse about the values typed so far, and let the panel say it out loud.
       const plan = planChanges(parseSource(this.doc.getText()), Array.isArray(message.changes) ? (message.changes as FormChange[]) : []);

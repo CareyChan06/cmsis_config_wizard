@@ -44,7 +44,7 @@ test("locked rows say why, and the renderer never drops a user string into marku
   const { items } = buildForm(parsed);
   const row = pick(items, 'Watchdog timeout <"ms">');
   assert.equal(row.readOnly, 'value expression "(1<<3)" is recognised but never rewritten');
-  const html = renderFormHtml({ title: "t", items, diagnostics: [] }, { variant: "vscode" });
+  const html = renderFormHtml({ title: "t", items, diagnostics: [], fileProblems: [] }, { variant: "vscode" });
   assert.ok(html.includes("Watchdog timeout &lt;&quot;ms&quot;&gt;"));
   assert.ok(!html.includes('label">Watchdog timeout <"ms">'));
 });
@@ -350,16 +350,28 @@ test("what the parser could not read lands on the nearest row at or below it", (
   assert.match(clean, /id="problems" hidden/, "a form with nothing wrong says nothing");
 });
 
-test("a file the editor decoded wrongly is named and refuses every write", () => {
+test("a file the editor decoded wrongly is said once for the file, not as one row's fault", () => {
   const parsed = parseSource([MARKER, "// <o>Stack size <0-1024> \uFFFD", "#define STACK 512", END].join("\n"));
   assert.equal(parsed.encoding, "bad-decode", "a replacement character means a byte the codec could not read");
   assert.equal(parseSource([MARKER, "// <o>Stack size <0-1024>", "#define STACK 512", END].join("\n")).encoding, "utf-8", "an ordinary file is untouched by this");
 
-  const html = renderFormHtml(buildForm(parsed), { interactive: true });
-  assert.match(html, /class="row ctl[^"]*badrow"/, "it is on the screen before anyone edits");
-  assert.match(html, /<div class="wline"[^>]*>文件按当前编码有 1 个字符读不出来/, "in words, with the fix in the sentence");
+  const model = buildForm(parsed);
+  assert.equal(model.fileProblems.length, 1, "the file carries the reason");
+  assert.ok(model.items.every((i) => !i.errors.length), "and no row is made to stand for it");
 
-  const plan = planChanges(parsed, [{ id: buildForm(parsed).items.find((i) => i.name === "STACK")?.id as string, value: 999 }]);
+  const html = renderFormHtml(model, { interactive: true });
+  assert.match(html, /<div class="scrim" id="file-notice"><div class="card narrow" role="alertdialog"/, "it is up before anyone edits");
+  assert.match(html, /<div class="mtitle">这份文件不能写回<\/div>/);
+  assert.match(html, /<div class="warn">! 文件按当前编码有 1 个字符读不出来/, "in words, with the fix in the sentence");
+  assert.match(html, /<button data-act="close">知道了<\/button>/, "one answer, and the wizard closes");
+  assert.ok(!/<div class="row[^"]*badrow/.test(html), "nothing in the form is ringed as if it were at fault");
+  assert.match(html, /<button class="prob" id="problems" hidden[^>]*>/, "and it is not counted as a section error");
+
+  const out = renderFormHtml(model);
+  assert.match(out, /<div class="filewarn">/, "a plain export has no one to acknowledge it, so it stays a banner");
+  assert.ok(!out.includes('id="file-notice"'), "and no dialog that would never clear");
+
+  const plan = planChanges(parsed, [{ id: model.items.find((i) => i.name === "STACK")?.id as string, value: 999 }]);
   assert.equal(plan.edits.length, 0, "no edit can be sure it lands on the right bytes");
   assert.equal(explain(plan.rejected[0]?.reason ?? "", "typed").chip, "编码", "and the refusal uses the same words");
 });
