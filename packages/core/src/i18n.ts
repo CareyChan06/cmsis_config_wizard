@@ -12,6 +12,7 @@ const ZH = {
   "head.items": "{0} 项 · {1} 项只读",
   "head.refresh": "重新读取",
   "head.refreshTip": "重新读取这个文件；面板里还没写回的输入会被丢弃",
+  "rail.bad": "{0} 处问题",
 
   "foot.errors": "{0} 处错误",
   "foot.errorsTip": "跳到第一处",
@@ -115,6 +116,7 @@ const EN: typeof ZH = {
   "head.items": "{0} items · {1} read-only",
   "head.refresh": "Refresh",
   "head.refreshTip": "Read the file again; anything typed but not written is dropped",
+  "rail.bad": "{0} {1}",
 
   "foot.errors": "{0} {1}",
   "foot.errorsTip": "Jump to the first one",

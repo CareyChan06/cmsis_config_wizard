@@ -243,7 +243,8 @@ const SKINS: Record<Skin, string> = {
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: 8px; flex: 0 0 150px; max-height: 90vh; overflow: auto; font-size: 12px; border-left: 1px solid #dcdcdc; padding-left: 8px; }
     .rail a { display: flex; align-items: baseline; gap: 6px; color: #5a5a5a; text-decoration: none; padding: 2px 0; line-height: 20px; }
-    .rail a .pend { flex: 0 0 12px; text-align: right; color: #0a64b4; font-variant-numeric: tabular-nums; }
+    .rail a .pend { flex: 0 0 auto; min-width: 12px; text-align: right; color: #0a64b4; font-variant-numeric: tabular-nums; }
+    .rail a .pend.bad { color: #b5342c; font-weight: 600; }
     .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rail a.lvl1 .txt { padding-left: 4ch; }
     .rail a:hover { color: #101010; text-decoration: underline; }
@@ -292,7 +293,8 @@ const SKINS: Record<Skin, string> = {
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: calc(var(--head-h, 62px) + 10px); flex: 0 0 168px; max-height: calc(100vh - var(--head-h, 62px) - 64px); overflow: auto; font-size: 12px; padding-left: 10px; border-left: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .rail a { display: flex; align-items: baseline; gap: 6px; color: var(--vscode-descriptionForeground, #9d9d9d); text-decoration: none; padding: 2px 0; line-height: 20px; }
-    .rail a .pend { flex: 0 0 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
+    .rail a .pend { flex: 0 0 auto; min-width: 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
+    .rail a .pend.bad { color: var(--vscode-errorForeground, #f48771); font-weight: 600; }
     .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rail a.lvl1 .txt { padding-left: 4ch; }
     .rail a:hover { color: var(--vscode-textLink-foreground, #3794ff); text-decoration: underline; }
@@ -317,7 +319,8 @@ const SKINS: Record<Skin, string> = {
     .main { flex: 1 1 auto; min-width: 0; }
     .rail { position: sticky; top: calc(var(--head-h, 62px) + 10px); flex: 0 0 168px; max-height: calc(100vh - var(--head-h, 62px) - 64px); overflow: auto; font-size: 12px; padding: 2px 0 2px 10px; border-left: 1px solid var(--vscode-widget-border, #3c3c3c); }
     .rail a { display: flex; align-items: baseline; gap: 6px; color: var(--vscode-descriptionForeground, #9d9d9d); text-decoration: none; padding: 2px 8px; margin-right: 4px; line-height: 20px; border-radius: var(--r); }
-    .rail a .pend { flex: 0 0 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
+    .rail a .pend { flex: 0 0 auto; min-width: 12px; text-align: right; color: var(--vscode-focusBorder, #0e639c); font-variant-numeric: tabular-nums; }
+    .rail a .pend.bad { color: var(--vscode-errorForeground, #f48771); font-weight: 600; }
     .rail a .txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rail a.lvl1 .txt { padding-left: 4ch; }
     .rail a:hover { color: var(--vscode-foreground, #d4d4d4); background: var(--vscode-list-hoverBackground, rgba(128,128,128,.11)); }
@@ -546,12 +549,10 @@ const CLIENT = `
   const vscode = typeof acquireVsCodeApi === "function" ? acquireVsCodeApi() : null;
   // The render ships the panel's whole vocabulary as JSON, so the strings here never carry a language.
   const S = JSON.parse(document.getElementById("ui-strings").textContent);
-  const F = (k) => {
-    const args = Array.prototype.slice.call(arguments, 1);
-    return String(S[k] === undefined ? k : S[k]).replace(/\{(\d+)\}/g, (all, i) => {
-      const v = args[Number(i)];
-      return v === undefined ? all : String(v);
-    });
+  const F = (k, ...args) => {
+    let text = String(S[k] === undefined ? k : S[k]);
+    for (let i = 0; i < args.length; i++) text = text.split("{" + i + "}").join(args[i] === undefined ? "" : String(args[i]));
+    return text;
   };
   // Only English agrees a count with the word after it; Chinese counts on its own.
   const word = (n, one, many) => (S.lang === "en" ? (n === 1 ? one : many) : "");
@@ -654,6 +655,9 @@ const CLIENT = `
       const n = bad.get(link.dataset.jump) || 0;
       if (n) link.setAttribute("data-bad", String(n));
       else link.removeAttribute("data-bad");
+      // The same sentence the row uses, so the rail never marks something it cannot explain.
+      const label = link.dataset.label || link.getAttribute("title") || "";
+      link.setAttribute("title", n ? label + " · " + F("rail.bad", n, word(n, "problem", "problems")) : label);
     }
     paint();
   }
@@ -671,9 +675,14 @@ const CLIENT = `
       const section = row ? row.dataset.section : undefined;
       if (section) counts.set(section, (counts.get(section) || 0) + 1);
     }
+    // One slot, two meanings. A section that already has trouble shows that count; the edits waiting
+    // in it only get the slot while the section itself is clean.
     for (const badge of document.querySelectorAll("[data-pend-for]")) {
+      const link = badge.parentElement;
+      const bad = link && link.dataset.bad ? Number(link.dataset.bad) : 0;
       const k = counts.get(badge.dataset.pendFor) || 0;
-      badge.textContent = k ? String(k) : "";
+      badge.textContent = bad ? String(bad) : k ? String(k) : "";
+      badge.classList.toggle("bad", bad > 0);
     }
   }
 
@@ -809,7 +818,7 @@ const CLIENT = `
       (rows.length > CONFIRM_LIMIT ? '<div class="more">' + F("modal.more", rows.length - CONFIRM_LIMIT) + "</div>" : "") +
       (msg.notes || []).map((n) => '<div class="warn">! ' + esc(n) + "</div>").join("") + "</div>" +
       '<div class="mfoot"><span class="mhint">' + esc(S["modal.hint"]) + "</span>" +
-      '<span class="mbtns"><button class="ghost" data-act="no">' + esc(S["modal.no"]) + '</button><button data-act="yes">' + esc(S["modal.yes"]) + "</button></span></div></div>';
+      '<span class="mbtns"><button class="ghost" data-act="no">' + esc(S["modal.no"]) + '</button><button data-act="yes">' + esc(S["modal.yes"]) + '</button></span></div></div>';
     document.body.appendChild(host);
     host.addEventListener("click", (e) => {
       const act = e.target.closest("[data-act]");
@@ -897,7 +906,12 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
     })
     .join("\n");
   const railHtml = railOn
-    ? `<nav class="rail" id="rail">${rail.map((e) => `<a class="lvl${e.depth}" data-jump="${escape(e.anchor)}" href="#${escape(e.anchor)}" title="${escape(e.label)}"${faultsFor.has(e.anchor) ? ` data-bad="${faultsFor.get(e.anchor)}"` : ""}><span class="pend" data-pend-for="${escape(e.anchor)}"></span><span class="txt">${escape(e.label)}</span></a>`).join("")}</nav>`
+    ? `<nav class="rail" id="rail">${rail
+        .map((e) => {
+          const bad = faultsFor.get(e.anchor) ?? 0;
+          return `<a class="lvl${e.depth}" data-jump="${escape(e.anchor)}" href="#${escape(e.anchor)}" data-label="${escape(e.label)}" title="${escape(bad ? `${e.label} · ${s("rail.bad", bad, pluralWord(locale, bad, "problem", "problems"))}` : e.label)}"${bad ? ` data-bad="${bad}"` : ""}><span class="pend${bad ? " bad" : ""}" data-pend-for="${escape(e.anchor)}">${bad || ""}</span><span class="txt">${escape(e.label)}</span></a>`;
+        })
+        .join("")}</nav>`
     : "";
   const locked = model.items.filter((i) => i.readOnly && i.kind !== "note" && i.kind !== "heading").length;
   const faults = model.items.reduce((n, i) => n + (i.violation ? 1 : 0) + i.errors.length, 0);

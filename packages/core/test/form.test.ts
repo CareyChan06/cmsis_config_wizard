@@ -203,7 +203,7 @@ test("a form long enough to scroll gets a section rail, a short one does not", (
   const html = renderFormHtml(buildForm(parseSource(long.join("\n"))), { interactive: true });
 
   assert.match(html, /<nav class="rail" id="rail">/);
-  assert.match(html, /<a class="lvl0" data-jump="(sec-\d+)" href="#\1" title="Section 0"><span class="pend" data-pend-for="\1"><\/span><span class="txt">Section 0<\/span><\/a>/);
+  assert.match(html, /<a class="lvl0" data-jump="(sec-\d+)" href="#\1" data-label="Section 0" title="Section 0"><span class="pend" data-pend-for="\1"><\/span><span class="txt">Section 0<\/span><\/a>/);
   assert.match(html, /<div class="row heading" id="sec-0"/);
   assert.equal((html.match(/data-section="sec-0"/g) ?? []).length, 12, "the twelve rows under the first heading point back at it");
   assert.equal((html.match(/data-section=/g) ?? []).length, 48, "every control row belongs to a section");
@@ -211,6 +211,46 @@ test("a form long enough to scroll gets a section rail, a short one does not", (
   const short = renderFormHtml(buildForm(parseSource([MARKER, "// <h>One", "//   <o>A <0-9>", "#define A 1", "// </h>", END].join("\n"))), { interactive: true });
   assert.ok(!short.includes('class="rail"'), "a form that fits a screen needs no rail");
   assert.ok(!short.includes("data-pend-for="));
+});
+
+test("a section with trouble shows that count in the rail, ahead of the edits waiting in it", () => {
+  const sections = (badIn: number) => {
+    const source: string[] = [MARKER];
+    for (let s = 0; s < 4; s++) {
+      source.push(`// <h>Section ${s}`);
+      for (let i = 0; i < 12; i++) source.push(`//   <o>Value ${s}-${i} <0-99>`, `#define V${s}_${i} ${s === 1 && i < badIn ? 1234 : i}`);
+      source.push("// </h>");
+    }
+    source.push(END);
+    return source.join("\n");
+  };
+
+  const html = renderFormHtml(buildForm(parseSource(sections(2))), { interactive: true });
+  assert.match(
+    html,
+    /<a class="lvl0" data-jump="(sec-\d+)" href="#\1" data-label="Section 1" title="Section 1 · 2 处问题" data-bad="2"><span class="pend bad" data-pend-for="\1">2<\/span>/,
+    "the badge slot holds the problem count, in red, before the pending number gets a turn",
+  );
+  assert.equal((html.match(/data-bad=/g) ?? []).length, 1, "only the section with the trouble is marked");
+  assert.match(renderFormHtml(buildForm(parseSource(sections(1))), { interactive: true }), /title="Section 1 · 1 处问题"/);
+
+  const en = renderFormHtml(buildForm(parseSource(sections(2))), { interactive: true, locale: "en" });
+  assert.match(en, /title="Section 1 · 2 problems"/);
+  assert.match(renderFormHtml(buildForm(parseSource(sections(1))), { interactive: true, locale: "en" }), /title="Section 1 · 1 problem"/);
+});
+
+test("the script the panel ships is JavaScript the webview can actually run", () => {
+  const html = renderFormHtml(buildForm(parseSource([MARKER, "// <h>G", "//   <o>A <0-9>", "#define A 1", "// </h>", END].join("\n"))), { interactive: true });
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1, "an interactive form ships one client script");
+  // A single unbalanced quote in that string leaves the panel dead on arrival: the file renders, and
+  // nothing in it answers a click.
+  assert.doesNotThrow(() => new Function(scripts[0]), "the embedded client parses");
+  assert.ok(!scripts[0].includes("</script>"), "and it never ends itself early");
+  // The client is written in arrow functions, where `arguments` does not exist, and it is shipped
+  // through a template literal, where a backslash has to be doubled to survive.
+  assert.ok(!/\barguments\b/.test(scripts[0]), "it reaches its placeholders as parameters, not through arguments");
+  assert.ok(!/\(d\+\)/.test(scripts[0]), "and no regex in it lost its backslash on the way out");
 });
 
 test("an <h> labels a block without indenting it, each <e> adds one level", () => {
