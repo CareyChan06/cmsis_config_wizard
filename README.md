@@ -85,7 +85,7 @@ npm run package   # 产出 packages/vscode/cmsis-config-wizard-<version>.vsix
 
 ## 参考
 
-`spec/` 下面放的是写解析器时对照的规范存档，不是本项目写的东西，版权归原文：
+- Open-CMSIS-Pack 规范「Configuration Wizard」一章：<https://open-cmsis-pack.github.io/Open-CMSIS-Pack-Spec/main/html/configWizard.html> —— 注解语法、修饰符、位域写法都按这一章实现。
+- µVision User's Guide 的「Configuration Wizard」一章（Arm 的文档，页面自带标题就是《µVision User's Guide: Configuration Wizard》）—— 用它对照 uVision 自己在那个界面里的实际行为。
 
-- Open-CMSIS-Pack 规范「Configuration Wizard」一章：<https://open-cmsis-pack.github.io/Open-CMSIS-Pack-Spec/main/html/configWizard.html>。`open-cmsis-pack-configWizard.mhtml` 是那一页的整页存档，`configWizard.html` 和 `configWizard.txt` 是同一页的 HTML 与纯文本提取；注解语法、修饰符和位域写法都按这一章实现。
-- `keil-uv4-configwizard.html` 是 µVision User's Guide「Configuration Wizard」章节的 HTML 存档（页面自带标题就是《µVision User's Guide: Configuration Wizard》），留着对照 uVision 自己在那个界面里的实际行为。
+离线对照用的存档（那一页的 mhtml、HTML、纯文本各一份）留在本地 `spec/`，这个目录在 `.gitignore` 里，不入库：文档版权属于原文，µVision 那份页面自己就写着 `Copyright (c) Keil, An ARM Company. All rights reserved.`，所以仓库里只放链接。
