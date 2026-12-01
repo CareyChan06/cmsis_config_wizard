@@ -241,16 +241,17 @@ test("a section with trouble shows that count in the rail, ahead of the edits wa
 
 test("the script the panel ships is JavaScript the webview can actually run", () => {
   const html = renderFormHtml(buildForm(parseSource([MARKER, "// <h>G", "//   <o>A <0-9>", "#define A 1", "// </h>", END].join("\n"))), { interactive: true });
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? "");
   assert.equal(scripts.length, 1, "an interactive form ships one client script");
+  const client = scripts[0] as string;
   // A single unbalanced quote in that string leaves the panel dead on arrival: the file renders, and
   // nothing in it answers a click.
-  assert.doesNotThrow(() => new Function(scripts[0]), "the embedded client parses");
-  assert.ok(!scripts[0].includes("</script>"), "and it never ends itself early");
+  assert.doesNotThrow(() => new Function(client), "the embedded client parses");
+  assert.ok(!client.includes("</script>"), "and it never ends itself early");
   // The client is written in arrow functions, where `arguments` does not exist, and it is shipped
   // through a template literal, where a backslash has to be doubled to survive.
-  assert.ok(!/\barguments\b/.test(scripts[0]), "it reaches its placeholders as parameters, not through arguments");
-  assert.ok(!/\(d\+\)/.test(scripts[0]), "and no regex in it lost its backslash on the way out");
+  assert.ok(!/\barguments\b/.test(client), "it reaches its placeholders as parameters, not through arguments");
+  assert.ok(!/\(d\+\)/.test(client), "and no regex in it lost its backslash on the way out");
 });
 
 test("an <n> line reads as secondary and is never counted as an item", () => {
