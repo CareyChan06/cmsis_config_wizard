@@ -6,3 +6,6 @@ tools/.tmp/
 # 本地测试文件不入库；user_public.h 是唯一被 npm test 读到的样例，留着
 tests/*
 !tests/user_public.h
+
+# C/C++ Runner 等插件在样例 C 文件上生成的本机配置（gcc/gdb 绝对路径都在里面），本项目用不上
+.vscode/

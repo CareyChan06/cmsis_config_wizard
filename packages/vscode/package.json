@@ -14,6 +14,26 @@
     "Other",
     "Formatters"
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CareyChan06/cmsis_config_wizard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/CareyChan06/cmsis_config_wizard/issues"
+  },
+  "homepage": "https://github.com/CareyChan06/cmsis_config_wizard#readme",
+  "keywords": [
+    "CMSIS",
+    "Keil",
+    "uVision",
+    "Configuration Wizard",
+    "RTE",
+    "embedded",
+    "microcontroller",
+    "STM32",
+    "config",
+    "header"
+  ],
   "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:c",
@@ -69,7 +89,7 @@
     "check": "tsc -p tsconfig.json",
     "watch": "node build.mjs --watch",
     "test": "node build.mjs && node --test",
-    "package": "node build.mjs && vsce package --no-dependencies --allow-missing-repository"
+    "package": "node build.mjs && vsce package --no-dependencies"
   },
   "dependencies": {
     "@cmsis-wizard/core": "^0.1.0"
