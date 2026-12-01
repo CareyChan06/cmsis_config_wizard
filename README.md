@@ -82,3 +82,10 @@ npm run package   # 产出 packages/vscode/cmsis-config-wizard-<version>.vsix
 ```
 
 版本历史在 [packages/vscode/CHANGELOG.md](packages/vscode/CHANGELOG.md)，当前 0.1.12。
+
+## 参考
+
+`spec/` 下面放的是写解析器时对照的规范存档，不是本项目写的东西，版权归原文：
+
+- Open-CMSIS-Pack 规范「Configuration Wizard」一章：<https://open-cmsis-pack.github.io/Open-CMSIS-Pack-Spec/main/html/configWizard.html>。`open-cmsis-pack-configWizard.mhtml` 是那一页的整页存档，`configWizard.html` 和 `configWizard.txt` 是同一页的 HTML 与纯文本提取；注解语法、修饰符和位域写法都按这一章实现。
+- `keil-uv4-configwizard.html` 是 µVision User's Guide「Configuration Wizard」章节的 HTML 存档（页面自带标题就是《µVision User's Guide: Configuration Wizard》），留着对照 uVision 自己在那个界面里的实际行为。
