@@ -874,6 +874,35 @@ const RAIL_MIN_HEADINGS = 3;
 const RAIL_MIN_ITEMS = 40;
 
 /** Standalone HTML for the same markup the webview uses, so the preview is the product. */
+/**
+ * Pack paths run past 140 characters, and a truncated end is exactly the part that says which pack
+ * the file belongs to, so the cut goes in the middle: `C:/Users/Administrator/AppData … RTE/Device/STM32F107VC`.
+ */
+function middleOut(path: string, budget = 74): string {
+  if (path.length <= budget) return path;
+  const sep = path.includes("\\") ? "\\" : "/";
+  const parts = path.split(sep);
+  const lead: string[] = [];
+  let used = 0;
+  for (const part of parts) {
+    if (used + part.length + 3 > budget * 0.45) break;
+    lead.push(part);
+    used += part.length + 1;
+  }
+  const tail: string[] = [];
+  let left = budget - used - 3;
+  for (let i = parts.length - 1; i >= lead.length; i--) {
+    const part = parts[i];
+    if (!part && part !== "") continue;
+    if (left - (part ?? "").length - 1 < 0) break;
+    tail.unshift(part ?? "");
+    left -= (part ?? "").length + 1;
+  }
+  if (!tail.length) return path;
+  const shorter = `${lead.join(sep)}${sep} … ${sep}${tail.join(sep)}`;
+  return shorter.length < path.length ? shorter : path;
+}
+
 export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitle?: string; interactive?: boolean; echo?: EchoMode; locale?: Locale } = {}): string {
   const variant = opts.variant ?? "hybrid";
   const interactive = opts.interactive ?? false;
@@ -927,8 +956,9 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
   // pushed the counts off the end of the sentence. The whole path stays in the tooltip.
   const where = opts.subtitle ?? "";
   const cut = Math.max(where.lastIndexOf("/"), where.lastIndexOf("\\"));
+  const dir = cut > 0 ? where.slice(0, cut) : where;
   const head = `<div class="head"><div class="hmain"><h1>${escape(model.title)}</h1>${
-    where ? `<div class="sub" title="${escape(where)}">${escape(cut > 0 ? where.slice(0, cut) : where)}</div>` : ""
+    where ? `<div class="sub" title="${escape(where)}">${escape(middleOut(dir))}</div>` : ""
   }</div><div class="hcount">${escape(s("head.items", model.items.length, locked))}</div>${interactive ? `<button class="ghost" id="refresh" title="${escape(s("head.refreshTip"))}">${escape(s("head.refresh"))}</button>` : ""}</div>`;
   return `<!DOCTYPE html>
 <html lang="${escape(s("lang"))}"><head><meta charset="utf-8"><title>${escape(model.title)}</title>

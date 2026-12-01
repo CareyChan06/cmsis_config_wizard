@@ -265,6 +265,7 @@ test("the header ranks what the file is, where it is, and how big the form is", 
     "name, then the directory it lives in, then the counts — each in its own element",
   );
   assert.ok(!/class="sub"[^>]*>[^<]*RTE_Device\.h/.test(html), "the file name is not repeated inside its own path");
+  assert.match(html, /<div class="sub" title="C:\/Users\/me[^"]+">C:\/Users[^<]* … [^<]*STM32F107VC<\/div>/, "a 140-character pack path loses its middle, not the directories that say which pack it is");
   assert.match(renderFormHtml(model, { subtitle: "C:\\a\\b\\RTE_Device.h" }), /<div class="sub" title="C:\\a\\b\\RTE_Device\.h">C:\\a\\b<\/div>/, "a Windows path cuts at the last separator too");
   assert.match(html, /\.head \.sub \{[^}]*text-overflow: ellipsis/, "and a 140-character path truncates rather than pushing the counts out of sight");
   assert.ok(renderFormHtml(model).includes('<h1>RTE_Device.h</h1>'), "a front end that passes no subtitle still gets the title and the counts");
