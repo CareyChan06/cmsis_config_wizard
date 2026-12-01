@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.11
+
+一句话：按钮现在会回答鼠标。
+
+- 新增：`button { cursor: pointer }`、悬浮换色、按下变暗 + 下沉 1px、`transition: background .08s / filter .08s / transform .06s`。之前 CSS 里根本没有 `button:hover` / `button:active`（只有 `.prob:hover` 的下划线和 `.mx:hover` 的换色），也没设手型光标 —— 实测悬浮前后背景都是 `rgb(14,99,156)`、光标 `default`，四个状态一模一样。
+- 用户从四套里选的是方案 3：颜色负责"能点"，位移负责"按下了"。四套真实渲染的对比图在 `tools/.tmp/preview/btn-compare.png`。
+- 怎么做：共有部分（光标 / 过渡 / `:active` 的 `filter: brightness(.85)` + `translateY(1px)`）放进新的 `INTERACTION_CSS`，排在皮肤前面；悬浮**颜色**归各皮肤自己定 —— `vscode` 与 `hybrid` 用主题的 `--vscode-button-hoverBackground` / `--vscode-button-secondaryHoverBackground`（编辑器自己的按钮就是这两个值），`uvision` 是浅色皮肤，用自己的灰（`#e6e6e6`），不套主题蓝。
+- 平按钮不受影响：`.prob:hover`（下划线、无底色）和 `.mx:hover` 特定度更高，照样赢过 `button:hover`；它们同样得到手型光标和下沉。
+- 新增测试：三套皮肤都断言 `cursor: pointer` + 过渡、`button:active` 的变暗与下沉、`button:hover` 有底色，以及两套暗皮肤用的是主题变量、浅色皮肤用的是灰。
+- 验证：真实面板里 `#apply.matches(":hover")` 为真、光标 `pointer`、过渡已挂上；把悬浮变量临时改成红色后悬浮确实变红，证明规则命中。踩到的坑：隐藏标签页里 CSS 过渡不会推进，所以刚悬浮完直接读 `getComputedStyle` 会读到旧值 —— 要先 `transition: none` 或让页面显示出来。
+
 ## 0.1.10
 
 一句话：编码读不出来的文件，不再冒充某一节的错误。

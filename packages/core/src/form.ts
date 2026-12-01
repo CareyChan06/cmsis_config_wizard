@@ -221,6 +221,16 @@ export type Skin = "uvision" | "vscode" | "hybrid";
 /** How a number box gets its second reading: only where the box is not the file's number, everywhere, or never. */
 export type EchoMode = "auto" | "always" | "never";
 
+/**
+ * The part of a button's look that is the same in every skin: it answers the pointer. The colour it moves
+ * to is each skin's own business, because one skin is light and the other two follow the editor theme.
+ */
+const INTERACTION_CSS = `
+    button { cursor: pointer; transition: background .08s linear, filter .08s linear, transform .06s linear; }
+    /* Pressed keeps the hover colour and darkens it, and moves down a pixel: colour says "clickable", the move says "you clicked". */
+    button:active { filter: brightness(.85); transform: translateY(1px); }
+  `;
+
 const SKINS: Record<Skin, string> = {
   uvision: `
     body { font: 13px/1.45 "Segoe UI", sans-serif; background: #f0f0f0; color: #101010; margin: 0; }
@@ -267,6 +277,8 @@ const SKINS: Record<Skin, string> = {
     .foot { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid #dcdcdc; background: #f7f7f7; }
     .foot .status { flex: 1 1 auto; color: #5a5a5a; font-size: 12px; }
     button { font: inherit; padding: 4px 14px; }
+    /* This skin keeps the platform button, so the hover is a shade of its own grey, not the editor blue. */
+    button:hover { background: #e6e6e6; }
   `,
   vscode: `
     body { font: 13px/1.5 var(--vscode-font-family, system-ui); background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode-editor-foreground, #d4d4d4); margin: 0; }
@@ -321,6 +333,9 @@ const SKINS: Record<Skin, string> = {
     .foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 12px 0; background: var(--vscode-editor-background, #1e1e1e); border-top: 1px solid var(--vscode-widget-border, #3c3c3c); }
     button { font: inherit; padding: 5px 14px; background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
     button.ghost { background: var(--vscode-button-secondaryBackground, #3a3d41); }
+    /* The editor's own buttons move to these two colours on hover, so the panel's do the same. */
+    button:hover { background: var(--vscode-button-hoverBackground, #1177bb); }
+    button.ghost:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
   `,
   hybrid: `
     body { --r: 5px; font: 13px/1.45 var(--vscode-font-family, system-ui); background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode-editor-foreground, #d4d4d4); margin: 0; }
@@ -390,6 +405,9 @@ const SKINS: Record<Skin, string> = {
     .foot .status { flex: 1 1 auto; color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 12px; }
     button { font: inherit; padding: 5px 14px; border-radius: var(--r); background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); border: 0; }
     button.ghost { background: var(--vscode-button-secondaryBackground, #3a3d41); }
+    /* The editor's own buttons move to these two colours on hover, so the panel's do the same. */
+    button:hover { background: var(--vscode-button-hoverBackground, #1177bb); }
+    button.ghost:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
     button:disabled { opacity: .5; }
   `,
 };
@@ -1022,7 +1040,7 @@ export function renderFormHtml(model: FormModel, opts: { variant?: Skin; subtitl
       : `<div class="filewarn"><div class="mtitle">${escape(s("notice.title"))}</div>${fileSaid}</div>`;
   return `<!DOCTYPE html>
 <html lang="${escape(s("lang"))}"><head><meta charset="utf-8"><title>${escape(model.title)}</title>
-<style>${SKINS[variant]}${MODAL_CSS}</style></head>
+<style>${INTERACTION_CSS}${SKINS[variant]}${MODAL_CSS}</style></head>
 <body><div class="wrap">
 ${head}
 <div class="body${railOn ? " layout" : ""}">${railHtml}<div class="main">

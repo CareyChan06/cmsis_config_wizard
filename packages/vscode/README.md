@@ -55,6 +55,7 @@
 - 换算说明只写在它对应的那条改动下面，底部不再重复一遍；超过 12 行没列出来的那条，才在底部补上它的说明。代码行太宽（语料里最长 104 字符、13px 下 728px）会折行，不会把整块带得横向滚动。
 - 确认期间文件被改动，这次写入作废，不会写旧内容。
 - 不生成备份，靠编辑器撤销（`Ctrl+Z`），所以别在写回后立刻关掉标签页。
+- 按钮跟手：悬浮时换成编辑器主题的悬浮色（主按钮 `--vscode-button-hoverBackground`、次要按钮 `--vscode-button-secondaryHoverBackground`），按下时再暗一档并下沉 1px，光标一直是手型；禁用只变淡。浅色皮肤不套主题蓝，用自己的灰。
 
 ## 支持的注释语法
 
@@ -105,7 +106,7 @@
 ## 安装 vsix
 
 ```
-code --install-extension cmsis-config-wizard-0.1.10.vsix
+code --install-extension cmsis-config-wizard-0.1.11.vsix
 ```
 
 ## 打包

@@ -450,3 +450,18 @@ test("the confirmation is read at the size the panel is read at", () => {
     assert.ok(!html.includes(old), `${old} is gone from the dialog`);
   }
 });
+
+test("a button answers the pointer: it lightens under the mouse and sinks when pressed", () => {
+  const parsed = parseSource([MARKER, "// <o>Level <1-8>", "#define LEVEL 5", END].join("\n"));
+  const model = buildForm(parsed);
+  for (const variant of ["uvision", "vscode", "hybrid"] as const) {
+    const html = renderFormHtml(model, { variant, interactive: true });
+    assert.ok(html.includes("button { cursor: pointer; transition: background .08s linear, filter .08s linear, transform .06s linear; }"), `${variant} puts a hand on every button`);
+    assert.ok(html.includes("button:active { filter: brightness(.85); transform: translateY(1px); }"), `${variant} moves the button when it is pressed`);
+    assert.match(html, /button:hover \{ background: [^;]+; \}/, `${variant} changes colour under the mouse`);
+  }
+  const dark = renderFormHtml(model, { variant: "hybrid", interactive: true });
+  assert.ok(dark.includes("button:hover { background: var(--vscode-button-hoverBackground, #1177bb); }"), "the dark skins hover to the editor's own button colours");
+  assert.ok(dark.includes("button.ghost:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }"));
+  assert.ok(renderFormHtml(model, { variant: "uvision", interactive: true }).includes("button:hover { background: #e6e6e6; }"), "the light skin stays in greys");
+});
